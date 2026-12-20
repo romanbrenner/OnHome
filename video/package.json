@@ -1,0 +1,31 @@
+{
+  "name": "onhome-video",
+  "version": "1.0.0",
+  "description": "Демонстрация расписания и согласования выездов OnHome",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  },
+  "private": true,
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/media": "4.0.550",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@remotion/eslint-config-flat": "4.0.550",
+    "@types/react": "19.3.0",
+    "@types/web": "0.0.166",
+    "eslint": "10.15.0",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "dev": "remotion studio",
+    "capture": "node prepare.cjs && remotion render Screens frames --sequence --image-format=png --scale=2 --concurrency=2 --is-production=false && node collect.cjs",
+    "render": "remotion render OnHome ../docs/OnHome-demo.mp4 --codec=h264 --crf=16 --pixel-format=yuv420p --audio-codec=aac --audio-bitrate=192k --image-format=jpeg --jpeg-quality=96 --concurrency=3 --x264-preset=veryfast",
+    "lint": "tsc --noEmit"
+  }
+}

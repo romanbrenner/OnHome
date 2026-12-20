@@ -13,3 +13,8 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+video/public/
+video/src/pages.ts
+video/out/
+video/frames/
+video/.remotion/
