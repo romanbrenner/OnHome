@@ -35,24 +35,59 @@ function pill([color,i,text]) {return `<span class="pill ${color}">${icon(i,14)}
 function replyTag(j) {
   if(j.proposal)return pill(['purple','clock','Перенос на '+hm(j.proposal.time)+' · ждём']);
   if(j.reply?.accepted)return pill(['green','check','Перенос согласован']);
-  if(j.reply)return pill(['red','close','Перенос отклонён']);
+  if(needsCall(j))return pill(['orange','phone','Просит перезвонить']);
   return '';
+}
+function contactRow(j,id) {
+  const phone=phoneNumber(j.phone);
+  if(!phone)return button('contact',icon('phone',15)+'Добавить телефон','add-phone bare',id);
+  return `<span class="phone-row">
+    <a data-act="tel" href="tel:${phone}" title="Позвонить клиенту">${icon('phone',15)}${prettyPhone(phone)}</a>
+    ${ib('copy-phone','copy','Скопировать номер',id)}
+  </span>`;
+}
+function phoneField(phone='',required=false) {
+  return `<label>${required?'Телефон для звонка':'Телефон клиента <span class="optional">· необязательно</span>'}
+    <input type="tel" maxlength="24" autocomplete="off" name="phone" ${required?'required':''} placeholder="+7 (___) ___-__-__" value="${esc(phone?prettyPhone(phone):'')}"></label>`;
+}
+function readPhone(input) {
+  const phone=phoneNumber(input.value);
+  input.setCustomValidity(phone===null||(!phone&&input.required)?'Введите номер с кодом страны, например +7 (000) 555-01-32.':'');
+  return phone;
+}
+function editContact(j) {
+  formVersion=state.version;
+  draft=j;
+  show(j.phone?'Телефон клиента':'Добавить телефон',`<form id="contact-form">${phoneField(j.phone)}
+    <p class="hint">Номер виден в кабинете мастера. На странице клиента он скрыт.</p>
+    <div class="buttons">${button('close','Отмена','light')}<button class="primary" type="submit">Сохранить</button></div></form>`,'contact');
+  el('#contact-form input').focus();
+}
+async function saveContact() {
+  const input=el('#contact-form input'),phone=readPhone(input);
+  if(!input.reportValidity())return;
+  await save(state.jobs.map(j=>j.id===draft.id?{...j,phone}:j),draft.id,'Контакт обновлён',formVersion);
 }
 function visitCard(j,i,legToNext) {
   const active=selected===j.id,id=`data-id="${j.id}"`;
   const link=button('share',icon('link',17)+'Ссылка клиенту','bare link',id+' title="Ссылка клиенту"');
   const stage=j.stage===1?pill(['purple','nav','В пути']):j.stage===2?pill(['green','check','Завершён']):'';
+  const waiting=needsCall(j),contact=phoneNumber(j.phone);
+  const feedback=waiting?`<div class="callback-note"><b>${j.proposal?'Ждём подтверждения нового времени':'Время уточняется'}</b>
+    <p>${j.reply.comment?esc(j.reply.comment):'Клиент просит обсудить время по телефону.'}</p></div>`:'';
   const actions=active?`<div class="card-actions">
-    ${j.stage<2?button('stage',icon(j.stage?'check':'nav',17)+(j.stage?'Завершить':'Выехать'),'dark small',id):''}
-    ${legToNext&&j.stage<2?button('delay',icon('delay',18)+'Задерживаюсь','light small',id):''}
+    ${waiting?(contact?`<a class="dark small" data-act="tel" href="tel:${contact}">${icon('phone',16)}Позвонить</a>`:'')
+      +button('propose',j.proposal?'Изменить время':'Предложить время','light small',id):
+      (j.stage<2?button('stage',icon(j.stage?'check':'nav',17)+(j.stage?'Завершить':'Выехать'),'dark small',id):'')
+      +(legToNext&&j.stage<2?button('delay',icon('delay',18)+'Задерживаюсь','light small',id):'')}
     ${link}</div>`:'';
   return `<div class="entry ${active?'chosen':''}" data-id="${j.id}">
-    <div class="time"><b>${hm(j.start)}</b><span>${hm(end(j))}</span></div>
+    <div class="time ${waiting?'unsettled':''}">${waiting?'<small>Было</small>':''}<b>${hm(j.start)}</b><span>${hm(end(j))}</span></div>
     <div class="rail"><span>${i+1}</span></div>
     <article class="card" data-act="select" ${id}>
       <div class="job-title">${button('select',esc(j.title),'name',id+' aria-expanded="'+active+'"')}${ib('more','dots','Действия с выездом',id)}</div>
-      <div class="address">${icon('pin',17)}${esc(j.address)}</div>
-      <div class="tags">${stage}${pill(status(j))}${replyTag(j)}${!active?link:''}</div>${actions}
+      <div class="contact-line"><div class="address">${icon('pin',17)}${esc(j.address)}</div>${contactRow(j,id)}</div>
+      <div class="tags">${stage}${!waiting&&!j.proposal?pill(status(j)):''}${replyTag(j)}${!active?link:''}</div>${feedback}${actions}
     </article>
     ${legToNext?travelLine(legToNext):''}
   </div>`;
@@ -137,7 +172,8 @@ function help() {
   show('Как показать OnHome',`<div class="guide">
     <p><b>1. Проверьте новый выезд</b>Нажмите «Новый выезд» и выберите «Подставить пример». Сравните авто и транспорт. Сохраните запись для авто.</p>
     <p><b>2. Спросите клиента</b>Откройте ссылку клиента для ремонта стиральной машины и нажмите «Буду на месте». Вернитесь к расписанию.</p>
-    <p><b>3. Согласуйте перенос</b>Выберите первый выезд, нажмите «Задерживаюсь» и предложите 15 минут. Откройте страницу следующего клиента и примите новое время.</p>
+    <p><b>3. Запросите звонок</b>У первого выезда выберите «Задерживаюсь» и предложите 15 минут. На странице клиента нажмите «Не подходит», напишите, когда удобно, и попросите перезвонить.</p>
+    <p><b>4. Согласуйте время</b>Вернитесь в кабинет, скопируйте номер рядом с адресом. После разговора предложите 16:30 и подтвердите новое время на прежней странице клиента.</p>
     <p class="hint">Вернуть исходное расписание можно через «Демо-режим». Для примера используйте вымышленные данные.</p>
     </div>${button('close','Понятно','primary full')}`);
 }
@@ -153,6 +189,7 @@ function openForm(job=null) {
     <label>Адрес в Новосибирске<input name="address" list="addresses" autocomplete="off" maxlength="160" placeholder="Улица и номер дома" required value="${esc(job?.address??'')}"></label>
     <datalist id="addresses">${stops.map(([s])=>`<option value="${s}"></option>`).join('')}</datalist>
     <label>Описание работы<input name="title" required maxlength="100" placeholder="Например, ремонт крана" value="${esc(job?.title??'')}"></label>
+    ${phoneField(job?.phone)}
     <div class="form-strip bottom"><b>Как доберётесь?</b><div id="form-mode">${transport()}</div></div>
     ${job?'<p class="hint">Для изменения времени согласуйте перенос с клиентом через меню выезда.</p>':''}
     <div id="result" aria-live="polite"></div>
@@ -175,8 +212,9 @@ async function checkForm() {
     e[name].setCustomValidity(e[name].value.trim()?'':name==='address'?'Введите адрес':'Укажите, что нужно сделать');
   }
   e.work.setCustomValidity(minutes(e.start.value)+Number(e.work.value)>1440?'Работа должна закончиться до конца дня.':'');
+  const phone=readPhone(e.phone);
   if(!form.reportValidity())return;
-  const job={...draft,start:minutes(e.start.value),work:Number(e.work.value),address:e.address.value.trim(),title:e.title.value.trim()};
+  const job={...draft,start:minutes(e.start.value),work:Number(e.work.value),address:e.address.value.trim(),title:e.title.value.trim(),phone};
   const old=getJob(job.id);
   if(formVersion!==state.version&&old){closeModal();throw Error(conflict)}
   if(old&&old.address!==job.address)job.presence=null;
@@ -192,7 +230,7 @@ async function checkForm() {
   const inputStamp=JSON.stringify([job,mode,state.version]);
   el('#result').innerHTML='<p class="hint">Проверяем дорогу…</p>';
   await fetchDay(jobs,mode,job.id);
-  if(form!==el('#job-form')||job.start!==minutes(e.start.value)||job.work!==Number(e.work.value)||job.address!==e.address.value.trim()||job.title!==e.title.value.trim()||inputStamp!==JSON.stringify([job,mode,state.version]))return;
+  if(form!==el('#job-form')||job.start!==minutes(e.start.value)||job.work!==Number(e.work.value)||job.address!==e.address.value.trim()||job.title!==e.title.value.trim()||phone!==phoneNumber(e.phone.value)||inputStamp!==JSON.stringify([job,mode,state.version]))return;
   formVersion=state.version;
   const result=checkVisit(state.jobs,job,timeOf);
   const title=result.fits===null?'Путь не посчитан':result.fits?'Влезает':'Не влезает';
@@ -222,6 +260,7 @@ function actionsMenu(j) {
   show(hm(j.start)+' · '+esc(j.title),`<p class="address">${icon('pin',17)}${esc(j.address)}</p>
     <div class="option-list menu">
       ${opt('share','link','Ссылка клиенту')}
+      ${opt('contact','phone',j.phone?'Изменить телефон':'Добавить телефон')}
       ${j.stage!==2&&next?opt('delay','delay','Задерживаюсь на этом выезде'):''}
       ${j.stage===0?opt('propose','clock',j.proposal?'Изменить предложение':'Предложить новое время'):''}
       ${j.proposal?opt('withdraw','close','Отозвать предложение'):''}
@@ -239,7 +278,7 @@ function proposalForm(from,direct=false) {
   show(direct?'Предложить перенос':'Задерживаюсь',`
     <div class="target"><span>${direct?'Выезд':'Следующий выезд'} · ${hm(to.start)}</span><b>${esc(to.title)}</b>${esc(to.address)}</div>
     <form id="delay-form">
-      ${direct?`<label>Предложить время<input type="time" required id="new-time" value="${hm(to.proposal?.time??to.start)}"></label>`:`<label>На сколько минут задержитесь?<input id="delay" type="number" inputmode="numeric" value="15" min="1" max="1439" required></label>
+      ${direct?`${needsCall(to)&&to.reply.comment?`<div class="callback-note"><b>Комментарий клиента</b><p>${esc(to.reply.comment)}</p></div>`:''}<label>Предложить время<input type="time" required id="new-time" value="${to.proposal?hm(to.proposal.time):needsCall(to)?'':hm(to.start)}"></label>`:`<label>На сколько минут задержитесь?<input id="delay" type="number" inputmode="numeric" value="15" min="1" max="1439" required></label>
         <div class="presets">${[10,15,20,30,60].map(n=>button('preset','+'+n,'light small',`data-value="${n}"`)).join('')}</div>`}
       <div id="preview"></div>
       <p class="hint">После вашего предложения клиент увидит новое время по ссылке. В расписании оно изменится только с его согласия.</p>
@@ -248,6 +287,7 @@ function proposalForm(from,direct=false) {
   previewDelay();
 }
 function messageFor(j,t) {
+  if(needsCall(j))return `Здравствуйте! Предлагаю встретиться ${dateText(date)} в ${hm(t)}. Подтвердите, пожалуйста, по ссылке.`;
   const intro=t>j.start?'Немного задерживаюсь. ':'';
   return `Здравствуйте! ${intro}Можно перенести мой визит ${dateText(date)} с ${hm(j.start)} на ${hm(t)}? Подтвердите, пожалуйста, по ссылке.`;
 }
@@ -263,13 +303,13 @@ function previewDelay(){
 async function submitDelay() {
   const {to,time}=draft;
   if(time==null)return;
-  const updated={...to,proposal:{id:uid(),time},reply:null};
+  const updated={...to,proposal:{id:uid(),time},reply:needsCall(to)?to.reply:null};
   await save(state.jobs.map(j=>j.id===to.id?updated:j),to.id,null,formVersion);
   share(updated);
 }
 function share(j) {
   const url=clientUrl(date,j.id);
-  const msg=j.proposal?messageFor(j,j.proposal.time):`Здравствуйте! Подтвердите, пожалуйста, что будете на месте ${dateText(date)} в ${hm(j.start)}.`;
+  const msg=j.proposal?messageFor(j,j.proposal.time):needsCall(j)?'Получил вашу просьбу о звонке. Новое время можно будет подтвердить по этой же ссылке.':`Здравствуйте! Подтвердите, пожалуйста, что будете на месте ${dateText(date)} в ${hm(j.start)}.`;
   show(j.proposal?'Предложение готово':'Ссылка клиенту',`<p>${esc(j.address)} · ${hm(j.start)}</p>
     <div class="preview" id="message">${msg}</div>
     <div class="url-line"><input readonly aria-label="Ссылка на визит" value="${esc(url)}">${ib('copy-url','copy','Скопировать ссылку')}</div>
@@ -279,21 +319,56 @@ function share(j) {
       ${button('copy-all',icon('copy',17)+'Скопировать текст со ссылкой','light')}
     </div>`,'share');
 }
-async function copyText(value) {
+async function copyText(value,notice='Скопировано') {
   try {await navigator.clipboard.writeText(value)}
   catch {
     const text=document.createElement('textarea');
-    text.value=value;modal.append(text);text.select();
+    text.value=value;(modal.open?modal:document.body).append(text);text.select();
     const copied=document.execCommand('copy');text.remove();
-    if(!copied){toast('Выделите ссылку и нажмите Ctrl+C');return}
+    if(!copied){toast('Не удалось скопировать. Выделите текст вручную.');return false}
   }
-  toast('Скопировано');
+  toast(notice);return true;
 }
 function confirmChoice(title,text,act,label,id='') {
   formVersion=state.version;
   show(title,`<p>${text}</p><div class="buttons">${button('close','Отмена','light')}${button(act,label,'primary',`data-id="${id}"`)}</div>`);
 }
-function renderClient(error='') {
+function guestActions(j,feedback) {
+  if(j.stage===2)return '<h2>Визит завершён</h2>';
+  if(j.proposal){
+    const time=hm(j.proposal.time);
+    if(feedback)return `<form id="feedback-form">
+      <h2>Не подходит ${time}?</h2>
+      <label>Когда вам удобно? <span class="optional">· по желанию</span>
+        <textarea name="comment" rows="3" maxlength="300" placeholder="Например, в 12:00 ухожу. Можно после 16:00?"></textarea>
+      </label>
+      ${j.hasPhone?'':phoneField('',true)}
+      <p class="hint">Мастер увидит просьбу перезвонить. Время визита нужно согласовать заново.</p>
+      <button class="primary full" type="submit">${icon('phone',18)}Попросить перезвонить</button>
+      ${button('back-offer','Вернуться к предложению','light full')}</form>`;
+    return `<div class="preview"><b>${needsCall(j)?'Мастер предлагает другое время':'Мастер предлагает перенос'}</b>
+      <strong>${needsCall(j)?'':hm(j.start)+' '+icon('arrow',21)+' '}${time}</strong>
+      <p>${needsCall(j)?'Подтвердите время, если оно вам подходит.':j.proposal.time>j.start?'Мастер задерживается. Получится встретиться позже?':'Получится встретиться раньше?'}</p></div>
+      ${button('accept','Подтвердить '+time,'primary full')}
+      ${button('feedback',icon('phone',18)+'Не подходит','light full')}`;
+  }
+  if(needsCall(j))return `<div class="answer-note green">${icon('check')}Мастер видит просьбу перезвонить</div>
+    ${j.reply.comment?`<div class="callback-note"><b>Ваш комментарий</b><p>${esc(j.reply.comment)}</p></div>`:''}
+    <p class="hint">Дождитесь звонка. Новое время появится на этой странице, когда мастер его предложит.</p>`;
+  return `${j.reply?.accepted?`<div class="answer-note">Вы согласовали перенос с ${hm(j.reply.old)} на ${hm(j.start)}.</div>`:''}
+    ${j.stage===1?'<p>Мастер уже в пути.</p>':''}
+    ${j.presence?`<div class="answer-note ${j.presence==='yes'?'green':'orange'}">${icon('check')}${j.presence==='yes'?'Вы подтвердили визит':'Вы сообщили, что вас не будет'}</div><p class="hint">Мастер видит ваш ответ.</p>`:'<h2>Вы будете на месте?</h2>'}
+    ${j.presence!=='yes'?button('yes',icon('check')+'Буду на месте','primary full'):''}
+    ${j.presence!=='no'?button('no','Меня не будет','light full'):''}`;
+}
+async function requestCallback(form) {
+  const phone=form.elements.phone;
+  const contact=phone?readPhone(phone):'';
+  if(!form.reportValidity())return;
+  client=await respond(date,client.id,'decline',client.proposal.id,form.elements.comment.value,contact);
+  renderClient();
+}
+function renderClient(error='',feedback=false) {
   document.title='OnHome · Ваш визит';
   const j=client;
   app.innerHTML=`<main class="guest"><div>${brand}</div><section>
@@ -301,20 +376,10 @@ function renderClient(error='') {
     <div class="guest-top">${avatar}<div><b>Алексей Орлов</b><span>Ваш мастер</span></div></div>
     <h1>Ваш визит</h1>
     <div class="guest-date">${dateName(date)}</div>
-    <strong class="big-time">${hm(j.start)} – ${hm(end(j))}</strong>
+    ${j.proposal||needsCall(j)?`<strong class="to-confirm">Время уточняется</strong>`:`<strong class="big-time">${hm(j.start)} – ${hm(end(j))}</strong>`}
     <div class="guest-info">${icon('work')}${esc(j.title)}</div>
     <div class="guest-info">${icon('pin')}Новосибирск, ${esc(j.address)}</div>
-    <div class="guest-answer">
-    ${j.proposal?`<div class="preview"><b>Мастер предлагает перенос</b><strong>${hm(j.start)} ${icon('arrow',21)} ${hm(j.proposal.time)}</strong><p>${messageFor(j,j.proposal.time)}</p></div>
-      ${button('accept','Согласен на '+hm(j.proposal.time),'primary full')}
-      ${button('decline','Оставить '+hm(j.start),'light full')}`:`
-      ${j.reply?`<div class="answer-note">${j.reply.accepted?'Вы согласовали перенос с '+hm(j.reply.old)+' на '+hm(j.start)+'.':'Вы отклонили перенос. Время визита сохранилось.'}</div>`:''}
-      ${j.stage===2?'<h2>Визит завершён</h2>':`
-      ${j.stage===1?'<p>Мастер уже в пути.</p>':''}
-      ${j.presence?`<div class="answer-note ${j.presence==='yes'?'green':'orange'}">${icon('check')}${j.presence==='yes'?'Вы подтвердили визит':'Вы сообщили, что вас не будет'}</div><p class="hint">Мастер видит ваш ответ.</p>`:'<h2>Вы будете на месте?</h2>'}
-      ${j.presence!=='yes'?button('yes',icon('check')+'Буду на месте','primary full'):''}
-      ${j.presence!=='no'?button('no','Меня не будет','light full'):''}`}`}
-    </div>`}
+    <div class="guest-answer">${guestActions(j,feedback)}</div>`}
     </section><div class="hint">OnHome · Страница одного визита</div>
   </main>`;
 }
@@ -338,7 +403,7 @@ async function refresh() {
     if(dialogState==='form')invalidate();
     if(changed)selected=changed.id;
     render();
-    toast(changed?`${hm(changed.start)} · ${replyChanged?(changed.reply.accepted?'Перенос согласован':'Перенос отклонён'):status(changed)[2]}`:'Расписание обновлено');
+    toast(changed?`${hm(changed.start)} · ${replyChanged?(changed.reply.accepted?'Перенос согласован':'Клиент просит перезвонить'):status(changed)[2]}`:'Расписание обновлено');
     if(routingKey){await fetchDay(state.jobs,mode);render()}
   }catch(err){
     if(visitPath()&&client&&err.message!=='Failed to fetch'){client=null;renderClient(err.message)}
@@ -359,6 +424,8 @@ async function dispatch(target) {
   const j=getJob(id);
   if(visitPath()){
     if(!client)return;
+    if(act==='feedback'){renderClient('',true);el('#feedback-form textarea')?.focus();return}
+    if(act==='back-offer'){renderClient();return}
     client=await respond(date,client.id,act,client.proposal?.id);
     renderClient();return;
   }
@@ -400,7 +467,16 @@ async function dispatch(target) {
     case 'sample':{
       const e=el('#job-form').elements;
       e.start.value='12:35';e.work.value=60;e.address.value=stops[3][0];e.title.value='Диагностика водонагревателя';
+      e.phone.value='+7 (000) 555-01-54';
       Array.from(e).forEach(n=>n.setCustomValidity(''));invalidate();return;
+    }
+    case 'contact':return editContact(j);
+    case 'copy-phone':{
+      if(await copyText(j.phone,'Номер скопирован')) {
+        target.innerHTML=icon('check',18);target.classList.add('copied');
+        setTimeout(()=>{target.innerHTML=icon('copy');target.classList.remove('copied')},1800);
+      }
+      return;
     }
     case 'copy-url':case 'copy-all':return copyText((act==='copy-all'?el('#message').textContent+'\n':'')+el('.url-line input').value);
     case 'preset':el('#delay').value=value;return previewDelay();
@@ -412,6 +488,7 @@ async function dispatch(target) {
     case 'delete':return confirmChoice('Удалить выезд?',esc(j.title)+' в '+hm(j.start)+'. Ссылка клиента перестанет работать.','do-delete','Удалить',id);
     case 'do-delete':return save(state.jobs.filter(v=>v.id!==id),null,'Выезд удалён',formVersion);
     case 'stage':case 'undo-stage':case 'do-stage':{
+      if(needsCall(j)&&j.stage===0)throw Error('Сначала согласуйте время с клиентом.');
       if(act==='stage'&&!j.stage&&(j.presence!=='yes'||j.proposal)){
         return confirmChoice('Отметить выезд?',j.proposal?'Перенос ещё не согласован. Предложение будет отозвано.':j.presence==='no'?'Клиент сообщил, что его не будет.':'Клиент ещё не подтвердил присутствие.','do-stage','Всё равно выехать',id);
       }
@@ -432,7 +509,9 @@ modal.addEventListener('input',e=>{
   if(e.target.form?.id==='job-form'){e.target.setCustomValidity('');el('[name=work]').setCustomValidity('');invalidate()}
   if(e.target.form?.id==='delay-form')previewDelay();
 });
-modal.addEventListener('submit',e=>{e.preventDefault();run(e.target.id==='job-form'?checkForm:submitDelay)});
+document.addEventListener('input',e=>{if(e.target.name==='phone')e.target.setCustomValidity('')});
+modal.addEventListener('submit',e=>{e.preventDefault();run(e.target.id==='job-form'?checkForm:e.target.id==='contact-form'?saveContact:submitDelay)});
+app.addEventListener('submit',e=>{if(e.target.id==='feedback-form'){e.preventDefault();run(()=>requestCallback(e.target))}});
 modal.addEventListener('cancel',()=>{dialogState='';draft=null});
 window.addEventListener('storage',refresh);
 window.addEventListener('focus',refresh);

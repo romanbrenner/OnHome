@@ -19,8 +19,15 @@ CONFLICT = 'Расписание изменилось. Проверьте обн
 LOCK = threading.Lock()
 
 
+def valid_phone(value):
+    return (isinstance(value,str) and re.fullmatch(r'\+[1-9][0-9]{7,14}',value)
+            and (not value.startswith('+7') or len(value)==12))
+
+
 def valid_job(j):
-    if not isinstance(j, dict) or set(j) != {'id','title','address','start','work','presence','stage','proposal','reply'}:
+    if not isinstance(j, dict) or set(j)-{'phone'} != {'id','title','address','start','work','presence','stage','proposal','reply'}:
+        return False
+    if j.get('phone','')!='' and not valid_phone(j['phone']):
         return False
     if not (isinstance(j['id'], str) and TOKEN.fullmatch(j['id'])):
         return False
@@ -53,21 +60,41 @@ def master_update(doc, data):
             j['presence']=before['presence']
         elif before:
             j['presence']=None
-        j['reply']=before['reply'] if before and not j['proposal'] else None
+        if before and 'phone' in before and 'phone' not in j:
+            j['phone']=before['phone']
+        prior=before and before['reply']
+        pending_call=prior and not prior['accepted']
+        if pending_call and j['stage']!=0 and before['stage']==0:
+            raise ValueError('Сначала согласуйте время с клиентом.')
+        j['reply']=prior if pending_call or not j['proposal'] else None
     doc['jobs']=jobs
 
 
 def answer(j, data):
     action = data.get('action')
     if action in ('yes','no'):
+        if j['proposal'] or (j['reply'] and not j['reply']['accepted']) or j['stage']==2:
+            raise ValueError('Статус визита изменился. Обновите страницу.')
         j['presence']=action
         return
     proposal = j['proposal']
     if not proposal or proposal['id']!=data.get('proposalId') or action not in ('accept','decline'):
         raise ValueError('Предложение изменилось. Обновите страницу.')
-    j['reply']={**proposal,'old':j['start'],'accepted':action=='accept'}
+    reply={**proposal,'old':j['start'],'accepted':action=='accept'}
     if action=='accept':
         j.update(start=proposal['time'],presence='yes')
+    else:
+        comment=data.get('comment','')
+        if not isinstance(comment,str) or len(comment.encode('utf-16-le'))>600:
+            raise ValueError('Комментарий должен быть не длиннее 300 символов.')
+        if not j.get('phone'):
+            contact=data.get('contact','')
+            if not valid_phone(contact):
+                raise ValueError('Укажите телефон для звонка.')
+            j['phone']=contact
+        reply['comment']=comment.strip()
+        j['presence']=None
+    j['reply']=reply
     j['proposal']=None
 
 
@@ -101,6 +128,9 @@ def process(db, owner, path, data):
             raise LookupError
         if data is not None:
             answer(result,data)
+        # A visit link never exposes the master's saved contact number.
+        result={**result,'hasPhone':bool(result.get('phone'))}
+        result.pop('phone',None)
     else:
         result=doc
         if data is not None:

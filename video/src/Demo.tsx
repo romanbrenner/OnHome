@@ -104,9 +104,9 @@ const Pointer: React.FC<{ x: number; y: number; clicks: number[] }> = ({ x, y, c
 const Plate: React.FC<{ n: number }> = ({ n }) => (
   <CanvasImage
     width={2560}
-    height={1920}
+    height={2120}
     src={staticFile("element-" + String(n).padStart(2, "0") + ".png")}
-    style={{ width: 1280, height: 960, display: "block" }}
+    style={{ width: 1280, height: 1060, display: "block" }}
   />
 );
 type Crop = [number, number, number, number];
@@ -138,13 +138,16 @@ const Window: React.FC<{
           height: h * s,
           borderRadius: round * s,
           overflow: "hidden",
-          boxShadow: "0 36px 80px #080c202c,0 6px 12px #080c201a",
+          boxShadow:
+            w === 390
+              ? "0 0 0 10px #121524,0 0 0 13px #43475a,0 39px 78px #0e162a4a"
+              : "0 36px 80px #080c202c,0 6px 12px #080c201a",
         }}
       >
         <div
           style={{
             width: 1280,
-            height: 960,
+            height: 1060,
             position: "absolute",
             scale: s,
             transformOrigin: "top left",
@@ -155,7 +158,11 @@ const Window: React.FC<{
           <Plate n={n} />
         </div>
       </div>
-      {pt && <Pointer x={left + (pt[0] - x) * s} y={top + (pt[1] - y) * s} clicks={clicks} />}
+      {pt && w === 390 ? (
+        <Touch x={left + pt[0] * s} y={top + pt[1] * s} clicks={clicks} />
+      ) : (
+        pt && <Pointer x={left + (pt[0] - x) * s} y={top + (pt[1] - y) * s} clicks={clicks} />
+      )}
     </>
   );
 };
@@ -285,7 +292,7 @@ const Desktop: React.FC<{
           left,
           top,
           width: 1280,
-          height: 960,
+          height: 1060,
           scale: z,
           transformOrigin: "0 0",
         }}
@@ -351,6 +358,64 @@ const Desktop: React.FC<{
     </AbsoluteFill>
   );
 };
+
+const Touch: React.FC<{ x: number; y: number; clicks: number[] }> = ({ x, y, clicks }) => {
+  const t = useTime(),
+    k = clicks.find((c) => Math.abs(t - c) < 0.46);
+  if (k === undefined) return null;
+  const d = t - k;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: x - 25,
+        top: y - 25,
+        width: 50,
+        height: 50,
+        borderRadius: 50,
+        boxSizing: "border-box",
+        border: "4px solid white",
+        background: "#4039bd59",
+        boxShadow: "0 0 0 3px #443cc9",
+        opacity: ramp(d, -0.45, -0.12) * (1 - ramp(d, 0.01, 0.46)),
+        scale: 1.16 - 0.46 * ramp(d, -0.34, 0) + 0.98 * ramp(d, 0, 0.43),
+      }}
+    />
+  );
+};
+const Phone: React.FC<{ n: number; tap?: number; y?: number; animate?: boolean }> = ({
+  n,
+  tap,
+  y = 0,
+  animate = true,
+}) => {
+  const t = useTime();
+  const zoom =
+    n === 14
+      ? ramp(t, 0.55, 2.1)
+      : [28, 15].includes(n)
+        ? ramp(t, 0.28, 1.52) * (1 - ramp(t, 3.54, 5.12))
+        : n === 24
+          ? 0
+          : [7, 8].includes(n)
+            ? 0.54 * ramp(t, 0.6, 2.3) * (1 - ramp(t, 3.9, 5.46))
+            : 1;
+  const cy =
+    539 + zoom * (n === 14 ? 30 : [7, 8, 15, 28].includes(n) ? 70 : 30 - 92 * ramp(t, 0, 0.98));
+  return (
+    <Window
+      n={n}
+      box={[0, 0, 390, 844]}
+      round={35}
+      cx={1435}
+      cy={cy}
+      scale={1.16 + 0.91 * zoom}
+      animate={animate}
+      pointer={tap === undefined ? undefined : [[0, 286, y]]}
+      clicks={tap === undefined ? [] : [tap]}
+    />
+  );
+};
 const Hook = () => {
   const t = useTime();
   return (
@@ -360,15 +425,15 @@ const Hook = () => {
         eyebrow="Для выездных мастеров"
         head={"Два часа между\nвыездами."}
         accent="Успею ещё один?"
-        body={"Новый заказ займёт час.\nА сколько уйдёт на дорогу?"}
+        body={"Заказ займёт час.\nХватит ли времени на дорогу?"}
         size={80}
       />
       <Window
         n={0}
-        box={[715, 198, 512, 532]}
+        box={[714, 198, 514, 532]}
         cx={1412}
         cy={530}
-        scale={1.59 + 0.049 * ramp(t, 0, 4.5)}
+        scale={1.58 + 0.048 * ramp(t, 0, 3.5)}
         round={20}
       />
     </AbsoluteFill>
@@ -376,221 +441,265 @@ const Hook = () => {
 };
 const Schedule = () => {
   const t = useTime(),
-    p = ramp(t, 2.85, 5.63);
+    p = ramp(t, 1.85, 4.12);
   return (
     <Desktop
       n={0}
       x={640 + 243 * p}
-      y={486 - 281 * p}
+      y={470 - 265 * p}
       z={1.5 + 0.96 * p}
       pointer={[
         [0, 737, 644],
-        [1.55, 445, 602],
-        [2.65, 443, 602],
-        [4.4, 911, 305],
-        [5.53, 1144, 141],
+        [1.04, 445, 622],
+        [1.85, 443, 622],
+        [3.1, 911, 305],
+        [4.15, 1144, 141],
       ]}
-      clicks={[6]}
-      tag="01   /   ПЛАН ДНЯ"
-      line="Проверим, поместится ли заказ между 12:00 и 14:00."
+      clicks={[4.5]}
+      tag="МАСТЕР"
+      line="Между 12:00 и 14:00 есть окно. Проверим новый заказ."
     />
   );
 };
 const Form = () => {
   const t = useTime();
+  const n = t < 0.95 ? 1 : t < 1.63 ? 17 : t < 2.45 ? 18 : t < 3.36 ? 19 : t < 4.3 ? 20 : 2;
   return (
     <AbsoluteFill>
       <Canvas />
       <Copy
-        eyebrow="01   /   Новый выезд"
-        head="Четыре поля"
-        accent="для заказа"
-        body={"Мастер указывает время,\nадрес, вид работы\nи её длительность."}
+        eyebrow="Мастер   /   Новый выезд"
+        head="Заказ на 12:35"
+        accent="на один час"
+        body={"Вношу адрес и вид работы.\nНомер клиента можно добавить\nсразу или позже."}
+        size={81}
       />
       <Window
-        n={t < 1.6 ? 1 : 2}
-        box={[386, 218, 508, 523]}
+        n={n}
+        box={[386, 177, 508, 606]}
         cx={1406}
         cy={534}
-        scale={1.65}
+        scale={1.52}
         pointer={[
           [0, 583, 418],
-          [1.34, 808, 317],
-          [1.84, 809, 317],
-          [3.3, 559, 488],
-          [3.9, 567, 498],
-          [5.57, 750, 690],
+          [0.69, 496, 350],
+          [1.48, 746, 350],
+          [2.18, 563, 436],
+          [3.1, 560, 521],
+          [4, 546, 605],
+          [4.65, 550, 604],
+          [5.64, 751, 730],
         ]}
-        clicks={[1.6, 6]}
+        clicks={[0.78, 1.5, 2.22, 3.12, 4.06, 6]}
       />
     </AbsoluteFill>
   );
 };
 const Compare = () => {
   const t = useTime(),
-    onBus = t >= 4.15 && t < 9.54;
-  const focus = ramp(t, 0.21, 1.65);
-  const k = 1.36 + 0.44 * focus;
+    onBus = t >= 3.3 && t < 7.1;
+  const f = ramp(t, 0, 1.32);
   return (
     <AbsoluteFill>
       <Canvas />
       {onBus ? (
         <Copy
-          eyebrow="02   /   Общественный транспорт"
+          eyebrow="Мастер   /   Общественный транспорт"
           head="Не хватает"
           accent="8 минут"
-          body={"На дорогу останется 25 минут,\nа нужно 33. Можно начать\nраньше, в 12:27."}
+          body={"До следующего клиента ехать\n33 минуты. Начать придётся\nраньше, в 12:27."}
         />
-      ) : t >= 9.54 ? (
+      ) : t >= 7.1 ? (
         <Copy
-          eyebrow="02   /   Решение мастера"
-          head="Берём заказ"
-          accent="на 12:35"
-          body={"Выбираем автомобиль\nи добавляем выезд в план."}
+          eyebrow="Мастер   /   Выбор маршрута"
+          head="Еду на машине"
+          accent="к 12:35"
+          body={"Добавляю выезд в расписание."}
         />
       ) : (
         <Copy
-          eyebrow="02   /   Автомобиль"
+          eyebrow="Мастер   /   Автомобиль"
           head="В запасе"
           accent="7 минут"
-          body={"До заказа ехать 12 минут.\nПосле него — ещё 18.\nК 14:00 мастер успеет."}
+          body={"До заказа ехать 12 минут.\nПосле него ещё 18 минут.\nК 14:00 я успеваю."}
         />
       )}
       <Window
         n={onBus ? 4 : 3}
-        box={[386, 142 + 190 * focus, 508, 675 - 190 * focus]}
+        box={[386, 101 + 280 * f, 508, 758 - 280 * f]}
         round={22}
         cx={1406}
         cy={540}
-        scale={k}
+        scale={1.22 + 0.55 * f}
         pointer={[
-          [0, 753, 748],
-          [1.5, 787, 658],
-          [2.65, 780, 653],
-          [3.87, 808, 549],
-          [5.41, 765, 684],
-          [7.28, 735, 695],
-          [9.2, 699, 547],
-          [9.96, 699, 547],
-          [11.65, 739, 767],
+          [0, 753, 805],
+          [1.4, 789, 737],
+          [2.1, 780, 747],
+          [3.08, 805, 587],
+          [4.9, 769, 740],
+          [5.62, 772, 733],
+          [6.88, 698, 586],
+          [7.35, 698, 586],
+          [8.65, 746, 809],
         ]}
-        clicks={[4.15, 9.54, 12]}
+        clicks={[3.3, 7.1, 9]}
       />
     </AbsoluteFill>
   );
 };
 const Added = () => {
   const t = useTime(),
-    u = ramp(t, 2.2, 4.75);
+    u = ramp(t, 1.35, 3.25);
   return (
     <Desktop
       n={5}
-      x={622 - 195 * u}
-      y={660 - 208 * u}
-      z={1.56 + 0.8 * u}
+      x={615 - 170 * u}
+      y={679 - 224 * u}
+      z={1.58 + 0.72 * u}
       pointer={[
-        [0, 581, 739],
-        [1.45, 408, 693],
-        [2.42, 407, 693],
-        [4.9, 584, 487],
+        [0, 581, 757],
+        [1.04, 423, 646],
+        [1.55, 403, 650],
+        [3.53, 583, 494],
       ]}
-      clicks={[6]}
-      tag="03   /   СВЯЗЬ"
+      clicks={[4]}
+      tag="МАСТЕР"
       line={
-        t < 3
-          ? "В плане четыре выезда. Время в пути обновилось."
-          : "Отправим клиенту ссылку на визит в 10:30."
+        t < 1.8
+          ? "В расписании четыре выезда."
+          : "Теперь свяжусь с клиентом, который ждёт меня в 10:30."
       }
     />
   );
 };
 const Link = () => (
   <AbsoluteFill>
-    <Canvas mint />
+    <Canvas />
     <Copy
-      eyebrow="03   /   Ссылка клиенту"
+      eyebrow="Мастер   /   Связь с клиентом"
       head="Одна ссылка"
-      accent="на один визит"
-      body={"Клиент видит только\nсвой заказ."}
+      accent="на весь визит"
+      body={"Копирую текст со ссылкой\nи сам отправляю клиенту\nв мессенджере."}
     />
     <Window
       n={6}
-      box={[414, 248, 452, 464]}
+      box={[414, 249, 452, 462]}
       cx={1417}
       cy={540}
-      scale={1.75}
+      scale={1.76}
       pointer={[
         [0, 813, 507],
-        [1.39, 786, 500],
-        [2.65, 679, 605],
+        [1.1, 784, 482],
+        [2.72, 768, 659],
+        [3.6, 770, 663],
       ]}
-      clicks={[3]}
+      clicks={[3.2]}
     />
   </AbsoluteFill>
 );
-const Presence = () => {
+
+const Sides: React.FC<{ call?: boolean }> = ({ call = false }) => {
   const t = useTime(),
-    yes = t >= 3.65;
+    confirmed = t >= 3.65;
+  const wide = 1.53;
   return (
     <AbsoluteFill>
       <Canvas mint />
-      {yes ? (
-        <Copy
-          eyebrow="03   /   Ответ клиента"
-          head="Клиент"
-          accent="будет дома"
-          body={"Ответ уже виден\nв расписании мастера."}
-        />
-      ) : (
-        <Copy
-          eyebrow="03   /   Страница клиента"
-          head="Вы будете"
-          accent="на месте?"
-          body={"Клиент проверяет время\nи адрес. Для ответа\nдостаточно одного нажатия."}
-        />
-      )}
+      <div style={{ position: "absolute", top: 67, left: 101 }}>
+        <Brand size={40} />
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: 100,
+          top: 199,
+          color: "#b8e4d7",
+          fontSize: 28,
+          fontWeight: 800,
+          letterSpacing: 2.5,
+        }}
+      >
+        КЛИЕНТ
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: 98,
+          top: 253,
+          color: "white",
+          fontSize: 55,
+          fontWeight: 800,
+          letterSpacing: -1.6,
+          lineHeight: 1.16,
+        }}
+      >
+        {call ? "Жду звонка мастера" : t < 3.15 ? "Вижу только свой визит" : "Подтверждаю визит"}
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: 100,
+          top: 407,
+          color: gold,
+          fontSize: 28,
+          fontWeight: 800,
+          letterSpacing: 2.5,
+        }}
+      >
+        МАСТЕР
+      </div>
       <Window
-        n={yes ? 8 : 7}
-        box={[416, 130, 448, yes ? 509 : 514]}
-        cx={1400}
-        cy={533}
-        scale={1.72}
-        pointer={[
-          [0, 768, 439],
-          [1.38, 753, 407],
-          [3.27, 672, 535],
-          [3.88, 672, 535],
-          [4.9, 800, 575],
-        ]}
-        clicks={[3.65]}
+        n={call ? 25 : confirmed ? 9 : 5}
+        box={[178, 389, 502, call ? 288 : confirmed ? 207 : 136]}
+        round={20}
+        cx={100 + 251 * wide}
+        cy={473 + (call ? 144 : confirmed ? 103.5 : 68) * wide}
+        scale={wide}
+        animate={false}
+      />
+      {!call && (
+        <div
+          style={{
+            position: "absolute",
+            left: 101,
+            top: 835,
+            fontSize: 36,
+            fontWeight: 600,
+            letterSpacing: -0.85,
+            color: "#e5e8f0",
+          }}
+        >
+          {confirmed ? "Ответ появился в расписании." : "Пока жду ответа клиента."}
+        </div>
+      )}
+      <Phone
+        n={call ? 24 : t >= 3.24 ? 8 : 7}
+        tap={call ? undefined : 3.24}
+        y={435}
+        animate={!call}
       />
     </AbsoluteFill>
   );
 };
 const Master = () => {
   const t = useTime(),
-    u = ramp(t, 1.68, 3.8);
+    u = ramp(t, 0.55, 2.52);
   return (
     <Desktop
-      n={t < 3.41 ? 9 : 10}
-      x={448}
-      y={453 - 142 * u}
+      n={t < 1.78 ? 9 : 10}
+      x={451}
+      y={455 - 139 * u}
       z={2.25}
-      tag="04   /   ЗАДЕРЖКА"
-      line={
-        t < 2.23
-          ? "Ответ клиента сразу виден в расписании."
-          : "Работа затянулась. Предупредим следующего клиента."
-      }
+      tag="МАСТЕР"
+      line="Задерживаюсь на первом заказе. Предупрежу следующего клиента."
       pointer={[
         [0, 590, 567],
-        [1.12, 310, 501],
-        [1.85, 309, 502],
-        [3.22, 353, 245],
-        [3.8, 351, 245],
-        [5.54, 416, 365],
+        [0.56, 311, 499],
+        [1.54, 354, 235],
+        [2.12, 351, 236],
+        [3.58, 414, 367],
       ]}
-      clicks={[3.41, 6]}
+      clicks={[1.78, 4]}
     />
   );
 };
@@ -600,124 +709,159 @@ const Delay = () => {
     <AbsoluteFill>
       <Canvas />
       <Copy
-        eyebrow="04   /   Задержка"
-        head="Следующий"
-        accent="клиент"
-        body={"Укажем 15 минут.\nOnHome подготовит текст\nс новым временем."}
+        eyebrow="Мастер   /   Задержка"
+        head="Опаздываю"
+        accent="на 15 минут"
+        body={"Предлагаю начать в 10:45.\nКлиент увидит новое время\nпо той же ссылке."}
       />
       <Window
         n={11}
-        box={[414, 171, 452, 617]}
+        box={[414, 173, 452, 614]}
         cx={1405}
         cy={537}
-        scale={1.47 + 0.028 * ramp(t, 0, 5)}
+        scale={1.48 + 0.034 * ramp(t, 0, 5)}
         pointer={[
           [0, 758, 389],
-          [1.55, 585, 480],
-          [2.1, 585, 480],
-          [3.4, 729, 575],
-          [4.3, 729, 575],
-          [5.61, 675, 741],
+          [1.25, 585, 480],
+          [1.75, 585, 480],
+          [2.75, 726, 576],
+          [3.38, 730, 573],
+          [4.57, 678, 737],
         ]}
-        clicks={[2.06, 6]}
+        clicks={[1.52, 5]}
       />
     </AbsoluteFill>
   );
 };
-const Message = () => (
+const Offer = () => (
   <AbsoluteFill>
-    <Canvas />
+    <Canvas mint />
     <Copy
-      eyebrow="04   /   Сообщение"
-      head="Предложим"
-      accent="10:45"
-      body={"Мастеру остаётся передать\nтекст со ссылкой."}
+      eyebrow="Клиент   /   Перенос"
+      head="В 10:45"
+      accent="не получится"
+      body={"Ремонт займёт полтора часа.\nВ 12:00 мне уже нужно уйти\nна работу."}
     />
-    <Window
-      n={12}
-      box={[414, 237, 452, 486]}
-      cx={1405}
-      cy={538}
-      scale={1.75}
-      pointer={[
-        [0, 710, 487],
-        [0.9, 721, 437],
-        [2.68, 714, 671],
-      ]}
-      clicks={[2.92]}
-    />
+    <Phone n={14} tap={4.75} y={603} />
   </AbsoluteFill>
 );
-const Pending = () => (
-  <Desktop
-    n={13}
-    x={427}
-    y={462}
-    z={2.56}
-    highlight={[336, 469, 197, 35]}
-    tag="05   /   СОГЛАСОВАНИЕ"
-    line="Пока клиент решает, визит остаётся на 10:30."
-  />
-);
-const Approve = () => {
-  const t = useTime(),
-    done = t >= 4;
+const Feedback = () => {
+  const t = useTime();
+  const n = [21, 30, 31, 32, 33, 22, 34, 35, 36, 23][
+    Math.min(9, Math.max(0, Math.floor((t - 0.72) / 0.37) + 1))
+  ];
   return (
     <AbsoluteFill>
       <Canvas mint />
-      {done ? (
+      <Copy
+        eyebrow="Клиент   /   Обратная связь"
+        head="Прошу мастера"
+        accent="перезвонить"
+        body={"Объясняю, почему мне\nне подходит 10:45, и пишу,\nкогда буду дома."}
+      />
+      <Phone n={n} tap={6.77} y={611} animate={false} />
+    </AbsoluteFill>
+  );
+};
+const Callback = () => {
+  const t = useTime(),
+    u = ramp(t, 0, 1.42);
+  return (
+    <Desktop
+      n={t >= 2.51 && t < 4.31 ? 26 : 25}
+      x={468 - 46 * u}
+      y={531}
+      z={2.09 + 0.37 * u}
+      tag="МАСТЕР"
+      line={
+        t < 3.43
+          ? "Вижу комментарий и копирую номер из заявки."
+          : "Звоню клиенту. Договариваемся на 16:30."
+      }
+      highlight={t < 3.43 ? [470, 436, 194, 38] : [196, 616, 126, 46]}
+      pointer={[
+        [0, 324, 580],
+        [0.63, 438, 576],
+        [2.21, 643, 455],
+        [2.75, 643, 455],
+        [3.84, 256, 638],
+        [4.34, 256, 638],
+        [5.01, 253, 636],
+        [6.21, 408, 640],
+      ]}
+      clicks={[2.51, 4.27, 6.5]}
+    />
+  );
+};
+const Again = () => {
+  const t = useTime();
+  return (
+    <AbsoluteFill>
+      <Canvas />
+      <Copy
+        eyebrow="Мастер   /   После звонка"
+        head="Предлагаю"
+        accent="16:30"
+        body={"Выбираю новое время.\nОно появится на той же\nстранице визита."}
+      />
+      <Window
+        n={t < 1.45 ? 29 : 27}
+        box={t < 1.45 ? [414, 210, 452, 540] : [414, 167, 452, 625]}
+        cx={1405}
+        cy={536}
+        scale={1.48}
+        pointer={[
+          [0, 770, 433],
+          [0.97, 520, 539],
+          [1.43, 521, 539],
+          [1.59, 552, 496],
+          [3.2, 732, 559],
+          [5.1, 658, 743],
+        ]}
+        clicks={[1.08, 5.5]}
+      />
+    </AbsoluteFill>
+  );
+};
+const Accept = () => {
+  const t = useTime();
+  return (
+    <AbsoluteFill>
+      <Canvas mint />
+      {t < 3 ? (
         <Copy
-          eyebrow="05   /   Ответ клиента"
-          head="Перенос"
-          accent="согласован"
-          body={"Теперь мастер приедет\nв 10:45."}
+          eyebrow="Клиент   /   После звонка"
+          head="В 16:30"
+          accent="буду дома"
+          body={"Открываю прежнюю ссылку\nи подтверждаю новое время."}
         />
       ) : (
         <Copy
-          eyebrow="05   /   Страница клиента"
-          head="Выбор"
-          accent="за клиентом"
-          body={"Можно принять перенос\nили оставить прежнее время."}
+          eyebrow="Клиент   /   Визит согласован"
+          head="Жду мастера"
+          accent="с 16:30 до 18:00"
+          body={"На странице уже видно,\nкогда начнётся и закончится\nремонт."}
         />
       )}
-      <Window
-        n={done ? 15 : 14}
-        box={[416, 130, 448, done ? 560 : 651]}
-        cx={1409}
-        cy={541}
-        scale={done ? 1.58 : 1.415}
-        pointer={[
-          [0, 800, 489],
-          [1.88, 774, 722],
-          [2.48, 773, 722],
-          [3.69, 693, 672],
-          [4.1, 693, 672],
-          [4.9, 790, 617],
-        ]}
-        clicks={[4]}
-      />
+      <Phone n={t < 3 ? 28 : 15} tap={3} y={522} />
     </AbsoluteFill>
   );
 };
 const Finish = () => {
   const t = useTime(),
-    u = ramp(t, 1.67, 4.71);
+    p = ramp(t, 0.46, 3.54);
   return (
     <Desktop
       n={16}
-      x={423 + 217 * u}
-      y={479 + 175 * u}
-      z={2.52 - 1.02 * u}
-      highlight={[336, 468, 178, 35]}
-      tag="05   /   ИТОГ"
-      line={
-        t < 2.52
-          ? "Сдвинулся только визит на Красном проспекте."
-          : "Заказы на 12:35 и 14:00 остались на месте."
-      }
+      x={619 - 222 * p}
+      y={674 + 159 * p}
+      z={1.57 + 1.02 * p}
+      tag="МАСТЕР"
+      line="Перенос на 16:30 подтверждён. Выезды в 12:35 и 14:00 без изменений."
     />
   );
 };
+
 const Outro = () => {
   const t = useTime();
   return (
@@ -772,46 +916,55 @@ const Demo = () => {
       <style>{`@font-face{font-family:Manrope;src:url("${staticFile("cyrillic.woff2")}") format("woff2");font-weight:200 800;unicode-range:U+0400-052F,U+2116}
  @font-face{font-family:Manrope;src:url("${staticFile("latin.woff2")}") format("woff2");font-weight:200 800;unicode-range:U+0000-024F,U+2000-206F,U+20AC,U+2122,U+2212}`}</style>
       <Track name="История одного дня">
-        <Sequence name="Два часа" from={0} durationInFrames={4.5 * fps}>
+        <Sequence name="Между выездами" from={0 * fps} durationInFrames={3.5 * fps}>
           <Hook />
         </Sequence>
-        <Sequence name="График" from={4.5 * fps} durationInFrames={6 * fps}>
+        <Sequence name="Расписание" from={3.5 * fps} durationInFrames={4.5 * fps}>
           <Schedule />
         </Sequence>
-        <Sequence name="Ввод заказа" from={10.5 * fps} durationInFrames={6 * fps}>
+        <Sequence name="Новый заказ" from={8 * fps} durationInFrames={6 * fps}>
           <Form />
         </Sequence>
-        <Sequence name="Сравнение" from={16.5 * fps} durationInFrames={12 * fps}>
+        <Sequence name="Дорога" from={14 * fps} durationInFrames={9 * fps}>
           <Compare />
         </Sequence>
-        <Sequence name="Дополнительный заказ" from={28.5 * fps} durationInFrames={6 * fps}>
+        <Sequence name="Четыре выезда" from={23 * fps} durationInFrames={4 * fps}>
           <Added />
         </Sequence>
-        <Sequence name="Ссылка на визит" from={34.5 * fps} durationInFrames={3 * fps}>
+        <Sequence name="Личная ссылка" from={27 * fps} durationInFrames={4 * fps}>
           <Link />
         </Sequence>
-        <Sequence name="Буду на месте" from={37.5 * fps} durationInFrames={7 * fps}>
-          <Presence />
+        <Sequence name="Клиент и мастер" from={31 * fps} durationInFrames={6.5 * fps}>
+          <Sides />
         </Sequence>
-        <Sequence name="Карточка мастера" from={44.5 * fps} durationInFrames={6 * fps}>
+        <Sequence name="Задержка" from={37.5 * fps} durationInFrames={4 * fps}>
           <Master />
         </Sequence>
-        <Sequence name="Задержка" from={50.5 * fps} durationInFrames={6 * fps}>
+        <Sequence name="Предложение" from={41.5 * fps} durationInFrames={5 * fps}>
           <Delay />
         </Sequence>
-        <Sequence name="Сообщение" from={56.5 * fps} durationInFrames={3 * fps}>
-          <Message />
+        <Sequence name="Время не подходит" from={46.5 * fps} durationInFrames={5 * fps}>
+          <Offer />
         </Sequence>
-        <Sequence name="Ждём ответ" from={59.5 * fps} durationInFrames={3 * fps}>
-          <Pending />
+        <Sequence name="Комментарий клиента" from={51.5 * fps} durationInFrames={7 * fps}>
+          <Feedback />
         </Sequence>
-        <Sequence name="Согласование" from={62.5 * fps} durationInFrames={7 * fps}>
-          <Approve />
+        <Sequence name="Просьба о звонке" from={58.5 * fps} durationInFrames={4 * fps}>
+          <Sides call />
         </Sequence>
-        <Sequence name="Расписание после переноса" from={69.5 * fps} durationInFrames={6 * fps}>
+        <Sequence name="Скопировать номер" from={62.5 * fps} durationInFrames={6.5 * fps}>
+          <Callback />
+        </Sequence>
+        <Sequence name="После звонка" from={69 * fps} durationInFrames={5.5 * fps}>
+          <Again />
+        </Sequence>
+        <Sequence name="Согласие клиента" from={74.5 * fps} durationInFrames={5.5 * fps}>
+          <Accept />
+        </Sequence>
+        <Sequence name="Изменения в плане" from={80 * fps} durationInFrames={4.5 * fps}>
           <Finish />
         </Sequence>
-        <Sequence name="OnHome" from={75.5 * fps} durationInFrames={3.5 * fps}>
+        <Sequence name="OnHome" from={84.5 * fps} durationInFrames={3.5 * fps}>
           <Outro />
         </Sequence>
       </Track>
@@ -826,7 +979,7 @@ export const MyComposition = () => (
     width={1920}
     height={1080}
     fps={24}
-    durationInFrames={1896}
+    durationInFrames={2112}
     component={Demo}
   />
 );

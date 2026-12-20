@@ -220,6 +220,39 @@ input[readonly]{background:#f5f6fa;color:#6b7486}
   .card-actions .link{font-size:12px;gap:5px;border:0;min-height:30px}
 }
 @media(max-width:360px){.fields label{font-size:12px}}
+.contact-line,.phone-row,.phone-row a,.add-phone{display:flex;align-items:center}
+.contact-line{margin-top:5px;flex-wrap:wrap;gap:3px 14px;justify-content:space-between}
+.contact-line .address{margin-top:0;min-width:0}
+.phone-row{gap:4px;white-space:nowrap;line-height:1.3}
+.phone-row a,.add-phone{gap:6px;color:#535d70;font-size:13px;font-weight:690;min-height:30px}
+.phone-row a:hover,.add-phone:hover{color:#514cc2}
+.phone-row .ib{background:#f2f4f8;width:30px;height:30px;border-radius:8px;color:#505a71}
+.phone-row .ib:hover{background:#e8e8fd}
+.phone-row .ib.copied{background:#d6f6e5;color:#10764b}
+.phone-row .ib svg{width:16px;height:16px}
+.contact-line+.tags{margin-top:10px}
+.optional{font-size:12px;color:#72798b;font-weight:520}
+.callback-note{margin-top:12px;border-radius:12px;background:#fff5da;padding:12px 15px;font-size:14px;color:#80540b}
+.callback-note p{color:#4b412e;margin-top:3px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.unsettled b,.unsettled span{color:#777f90;text-decoration:line-through}
+.unsettled small{font-size:12px;color:#91620e}
+.to-confirm{display:block;color:#92580b;font-size:23px;margin:6px 0 15px;letter-spacing:-.7px}
+#delay-form .callback-note{margin:0 0 15px}
+#feedback-form label{margin:16px 0 0}
+#feedback-form .hint{margin:10px 0 2px}
+textarea{resize:vertical;display:block;width:100%;margin-top:6px;padding:12px;border-radius:12px;border:1px solid #dfe1e8;font:550 16px/1.45 Manrope,"Segoe UI",sans-serif;color:var(--ink)}
+textarea:focus-visible{outline:2px solid #706af1}
+@media(max-width:660px){
+  .contact-line{gap:3px 9px}
+  .phone-row{width:100%;gap:10px}
+  .phone-row a{min-height:36px;font-size:14px}
+  .phone-row .ib{height:34px;width:36px}
+  .contact-line+.tags{margin-top:7px}
+  .callback-note{font-size:13px}
+  .guest-answer{margin-top:16px;padding-top:16px}
+  .guest-top{margin-bottom:14px;padding-bottom:14px}
+  .guest-date{margin-top:9px}
+}
 @media(min-width:851px) and (max-width:1010px){
   .card-actions:has(.light){display:grid;grid-template-columns:1fr 1.4fr}
   .card-actions:has(.light) .link{grid-column:1/3;justify-self:center;margin:0}

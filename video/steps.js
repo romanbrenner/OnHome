@@ -3,6 +3,13 @@
   const step = (act, id, value) => dispatch({ dataset: { act, id, value } });
   const done = async () => {
     document.activeElement?.blur();
+    // The render browser uses AM/PM. Show the same value in the local 24-hour format.
+    for (const input of document.querySelectorAll("input[type=time]")) {
+      const value = input.value;
+      input.type = "text";
+      input.value = value;
+      input.placeholder = "--:--";
+    }
     await document.fonts.ready;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     document.documentElement.dataset.ready = "true";
@@ -12,6 +19,15 @@
   if (cue === 0) return done();
   await step("new");
   if (cue === 1) return done();
+  const e = el("#job-form").elements;
+  e.start.value = "12:35";
+  if (cue === 17) return done();
+  e.work.value = 60;
+  if (cue === 18) return done();
+  e.address.value = stops[3][0];
+  if (cue === 19) return done();
+  e.title.value = "Диагностика водонагревателя";
+  if (cue === 20) return done();
   await step("sample");
   if (cue === 2) return done();
   await checkForm();
@@ -25,8 +41,8 @@
   await step("share", second.id);
   if (cue === 6) return done();
   closeModal();
-  const guest = () => {
-    client = getJob(second.id);
+  const guest = async () => {
+    client = await loadVisit(date, second.id);
     renderClient();
     return done();
   };
@@ -48,11 +64,59 @@
   if (cue === 13) return done();
   if (cue === 14) return guest();
   const p = getJob(second.id).proposal;
-  await respond(date, second.id, "accept", p.id);
+  if (p.time !== 645) throw Error("wrong delay");
+  client = await loadVisit(date, second.id);
+  renderClient("", true);
+  if (cue === 21) return done();
+  const form = el("#feedback-form");
+  const reason = "В 12:00 ухожу на работу. Можно после 16:00?";
+  if (cue >= 30 && cue <= 36) {
+    form.elements.comment.value = reason.slice(0, [3, 7, 13, 19, 29, 35, 41][cue - 30]);
+    return done();
+  }
+  form.elements.comment.value = "В 12:00 ухожу на работу.";
+  if (cue === 22) return done();
+  form.elements.comment.value = reason;
+  if (cue === 23) return done();
+  await requestCallback(form);
+  if (!needsCall(client) || client.start !== 630 || client.phone) throw Error("callback");
+  if (cue === 24) return done();
   state = await loadDay(date);
   selected = second.id;
   render();
-  if (getJob(second.id).start !== 645 || getJob(last.id).start !== 840) throw Error("consent");
+  if (cue === 25) return done();
+  if (cue === 26) {
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (value) => {
+          copied = value;
+        },
+      },
+    });
+    const copy = el('[data-act="copy-phone"][data-id="' + second.id + '"]');
+    await dispatch(copy);
+    if (copied !== second.phone || !copy.classList.contains("copied")) throw Error("copy phone");
+    return done();
+  }
+  await step("propose", second.id);
+  if (cue === 29) return done();
+  el("#new-time").value = "16:30";
+  previewDelay();
+  if (cue === 27) return done();
+  await submitDelay();
+  closeModal();
+  if (cue === 28) return guest();
+  await respond(date, second.id, "accept", getJob(second.id).proposal.id);
+  state = await loadDay(date);
+  selected = second.id;
+  render();
+  if (
+    getJob(second.id).start !== 990 ||
+    getJob(last.id).start !== 840 ||
+    !state.jobs.some((j) => j.start === 755)
+  )
+    throw Error("consent");
   if (cue === 15) return guest();
   if (cue === 16) return done();
 })().catch((err) => {

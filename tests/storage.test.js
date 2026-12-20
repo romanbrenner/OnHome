@@ -30,3 +30,18 @@ test('Две копии имеют независимые расписания, 
   assert.equal((await a.loadDay(date)).jobs[1].start,630);
   await assert.rejects(b.writeDay(date,2,jobs));
 });
+test('По прежней ссылке клиент может запросить звонок и согласовать второе предложение',async()=>{
+  const master=open('file:///C:/callback/OnHome.html'), jobs=master.exampleDay(), j=jobs[1];
+  j.proposal={id:'first',time:645};
+  await master.writeDay(date,0,jobs);
+  const c=open(master.clientUrl(date,j.id));
+  assert.equal((await c.loadVisit(date,j.id)).phone,undefined);
+  const result=await c.respond(date,j.id,'decline','first','После 16');
+  assert.equal(result.phone,undefined);
+  const doc=await master.loadDay(date);
+  assert.equal(doc.jobs[1].reply.comment,'После 16');
+  doc.jobs[1].proposal={id:'new',time:990};
+  await master.writeDay(date,doc.version,doc.jobs);
+  await c.respond(date,j.id,'accept','new');
+  assert.equal((await master.loadDay(date)).jobs[1].start,990);
+});

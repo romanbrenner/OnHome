@@ -44,14 +44,33 @@ function sampleTime(a,b,mode) {
   if(i<0||j<0) return null;
   return samples[Math.max(i,j)][Math.min(i,j)][mode==='car'?0:1];
 }
-function newJob(start,work,address,title) {
-  return {id:uid(),start,work,address,title,presence:null,proposal:null,reply:null,stage:0};
+function phoneNumber(value='') {
+  const raw=value.trim();
+  if(!raw)return '';
+  if(!/^\+?[\d ()-]+$/.test(raw))return null;
+  let digits=raw.replace(/\D/g,'');
+  if(!raw.startsWith('+')){
+    if(digits.length===10)digits='7'+digits;
+    else if(digits.length===11&&digits[0]==='8')digits='7'+digits.slice(1);
+    else if(digits.length!==11||digits[0]!=='7')return null;
+  }
+  if(digits[0]==='7'&&digits.length!==11)return null;
+  return /^[1-9]\d{7,14}$/.test(digits)?'+'+digits:null;
+}
+const prettyPhone=n=>n.replace(/^\+7(\d{3})(\d{3})(\d{2})(\d{2})$/,'+7 ($1) $2-$3-$4');
+const needsCall=j=>j.reply?.accepted===false;
+function guestView(j) {
+  const {phone,...visit}=j;
+  return {...visit,hasPhone:!!phone};
+}
+function newJob(start,work,address,title,phone='') {
+  return {id:uid(),start,work,address,title,phone,presence:null,proposal:null,reply:null,stage:0};
 }
 function exampleDay() {
   const jobs = [
-    newJob(540,60,stops[0][0],'Замена смесителя'),
-    newJob(630,90,stops[1][0],'Ремонт стиральной машины'),
-    newJob(840,60,stops[2][0],'Установка фильтра для воды')
+    newJob(540,60,stops[0][0],'Замена смесителя','+70005550121'),
+    newJob(630,90,stops[1][0],'Ремонт стиральной машины','+70005550132'),
+    newJob(840,60,stops[2][0],'Установка фильтра для воды','+70005550143')
   ];
   jobs[0].presence='yes';
   jobs[2].presence='yes';
@@ -80,17 +99,25 @@ function checkVisit(jobs,job,route) {
   const latest=(after?after.start-(outgoing.travel??0):1440)-job.work;
   return {fits,legs,overlap,earliest,latest,unknown};
 }
-function clientResponse(job,action,proposalId) {
+function clientResponse(job,action,proposalId,comment='',contact='') {
   const j={...job};
   if(action==='yes'||action==='no') {
+    if(j.proposal||needsCall(j)||j.stage===2)throw Error('Статус визита изменился. Обновите страницу.');
     j.presence=action;
   } else {
     if(!['accept','decline'].includes(action)||!j.proposal||j.proposal.id!==proposalId)
       throw Error('Предложение уже изменилось. Обновите страницу.');
     j.reply={...j.proposal,accepted:action==='accept',old:j.start};
     if(j.reply.accepted) { j.start=j.proposal.time; j.presence='yes'; }
+    else {
+      if(typeof comment!=='string'||comment.length>300)throw Error('Комментарий должен быть не длиннее 300 символов.');
+      if(!j.phone)j.phone=phoneNumber(contact);
+      if(!j.phone)throw Error('Укажите телефон для звонка.');
+      j.reply.comment=comment.trim();
+      j.presence=null;
+    }
     j.proposal=null;
   }
   return j;
 }
-if(typeof module!=='undefined') module.exports={hm,minutes,duration,newJob,ordered,sampleTime,exampleDay,stops,checkVisit,itinerary,clientResponse};
+if(typeof module!=='undefined') module.exports={hm,minutes,duration,newJob,ordered,sampleTime,exampleDay,stops,checkVisit,itinerary,clientResponse,phoneNumber,prettyPhone,guestView,needsCall};

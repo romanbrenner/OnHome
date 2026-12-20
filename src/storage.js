@@ -31,17 +31,17 @@ async function loadVisit(date,id) {
   if(online)return request('visit/'+date+'/'+id);
   const job=localDay(date).jobs.find(j=>j.id===id);
   if(!job)throw Error('Ссылка устарела или открыта в другом браузере. Попросите мастера проверить ссылку.');
-  return job;
+  return guestView(job);
 }
-async function respond(date,id,action,proposalId) {
-  if(online)return request('visit/'+date+'/'+id,{action,proposalId});
+async function respond(date,id,action,proposalId,comment='',contact='') {
+  if(online)return request('visit/'+date+'/'+id,{action,proposalId,comment,contact});
   const doc=localDay(date), i=doc.jobs.findIndex(j=>j.id===id);
   if(i<0)throw Error('Визит не найден.');
-  const result=clientResponse(doc.jobs[i],action,proposalId);
+  const result=clientResponse(doc.jobs[i],action,proposalId,comment,contact);
   doc.jobs[i]=result;
   doc.version++;
   localWrite(date,doc);
-  return result;
+  return guestView(result);
 }
 
 // Optional Yandex Maps adapter, enabled only by a configured server.

@@ -35,8 +35,9 @@ test('Неизвестный адрес не выдаёт ложного сог�
 });
 test('Ответ о присутствии и отклонение не двигают визит',()=>{
   const j={...day[1],proposal:{id:'current',time:645}};
-  assert.equal(clientResponse(j,'yes').start,630);
-  assert.equal(clientResponse(j,'no').presence,'no');
+  assert.equal(clientResponse(day[1],'yes').start,630);
+  assert.equal(clientResponse(day[1],'no').presence,'no');
+  assert.throws(()=>clientResponse(j,'yes'));
   assert.equal(clientResponse(j,'decline','current').start,630);
   assert.throws(()=>clientResponse(j,'accept','old'));
   const r=clientResponse(j,'accept','current');
@@ -44,4 +45,27 @@ test('Ответ о присутствии и отклонение не двиг
   assert.throws(()=>clientResponse(r,'accept','current'));
   assert.deepEqual(itinerary([day[0],r,extra,day[2]],car).map(l=>l.slack),[30,8,7]);
   assert.equal(day[2].start,840);
+});
+test('Звонок вместо возврата на прежнее время. Повторное согласование',()=>{
+  const {needsCall,guestView}=require('../src/core');
+  const j={...day[1],presence:'yes',proposal:{id:'first',time:645}};
+  const wait=clientResponse(j,'decline','first','  Могу после 16:00  ','+79991112233');
+  assert.equal(wait.reply.comment,'Могу после 16:00');
+  assert.equal(wait.phone,j.phone);
+  assert.equal(wait.presence,null);
+  assert.equal(wait.proposal,null);
+  assert.ok(needsCall(wait));
+  assert.equal(guestView(wait).phone,undefined);
+  assert.throws(()=>clientResponse(wait,'yes'));
+  const next={...wait,proposal:{id:'next',time:990}};
+  assert.throws(()=>clientResponse(next,'accept','first'));
+  const result=clientResponse(next,'accept','next');
+  assert.equal(result.start,990);
+  assert.ok(!needsCall(result));
+});
+test('Если нет номера, клиент указывает его сам',()=>{
+  const j={...extra,proposal:{id:'a',time:645}};
+  for(const number of ['','helloworld','123'])assert.throws(()=>clientResponse(j,'decline','a','',number));
+  assert.throws(()=>clientResponse(j,'decline','a','а'.repeat(301),'89991234567'));
+  assert.equal(clientResponse(j,'decline','a','','8 (999) 123-45-67').phone,'+79991234567');
 });

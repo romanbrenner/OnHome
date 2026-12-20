@@ -9,9 +9,9 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="Screens"
         width={1280}
-        height={960}
+        height={1060}
         fps={1}
-        durationInFrames={17}
+        durationInFrames={37}
         component={Screen}
       />
     </>
