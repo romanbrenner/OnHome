@@ -391,17 +391,27 @@ const Phone: React.FC<{ n: number; tap?: number; y?: number; animate?: boolean }
 }) => {
   const t = useTime();
   const zoom =
-    n === 14
-      ? ramp(t, 0.55, 2.1)
-      : [28, 15].includes(n)
-        ? ramp(t, 0.28, 1.52) * (1 - ramp(t, 3.54, 5.12))
-        : n === 24
-          ? 0
-          : [7, 8].includes(n)
-            ? 0.54 * ramp(t, 0.6, 2.3) * (1 - ramp(t, 3.9, 5.46))
-            : 1;
+    n === 22
+      ? ramp(t, 0.44, 1.9)
+      : n === 14
+        ? 0.92 * ramp(t, 0.55, 2.1)
+        : [28, 15].includes(n)
+          ? ramp(t, 0.28, 1.52) * (1 - ramp(t, 3.54, 5.12))
+          : n === 24
+            ? 0
+            : [7, 8].includes(n)
+              ? 0.54 * ramp(t, 0.6, 2.3) * (1 - ramp(t, 3.9, 5.46))
+              : 1;
   const cy =
-    539 + zoom * (n === 14 ? 30 : [7, 8, 15, 28].includes(n) ? 70 : 30 - 92 * ramp(t, 0, 0.98));
+    539 +
+    zoom *
+      (n === 22
+        ? 363
+        : n === 14
+          ? 0
+          : [7, 8, 15, 28].includes(n)
+            ? 70
+            : 30 - 92 * ramp(t, 0, 0.98));
   return (
     <Window
       n={n}
@@ -572,32 +582,51 @@ const Added = () => {
     />
   );
 };
-const Link = () => (
+const Send = () => {
+  const t = useTime(),
+    sent = t >= 3.2;
+  return (
+    <AbsoluteFill>
+      <Canvas />
+      <Copy
+        eyebrow="Мастер   /   Связь с клиентом"
+        head="Отправляю"
+        accent="в один клик"
+        body={"OnHome подставляет номер\nиз заявки и добавляет\nссылку на визит."}
+      />
+      <Window
+        n={sent ? 21 : 6}
+        box={sent ? [414, 311, 452, 338] : [414, 269, 452, 422]}
+        cx={1410}
+        cy={540}
+        scale={1.79}
+        pointer={
+          sent
+            ? undefined
+            : [
+                [0, 813, 507],
+                [1.1, 737, 417],
+                [2.83, 706, 602],
+                [3.16, 706, 602],
+              ]
+        }
+        clicks={[3.2]}
+      />
+    </AbsoluteFill>
+  );
+};
+const Inbox = () => (
   <AbsoluteFill>
-    <Canvas />
+    <Canvas mint />
     <Copy
-      eyebrow="Мастер   /   Связь с клиентом"
-      head="Одна ссылка"
-      accent="на весь визит"
-      body={"Копирую текст со ссылкой\nи сам отправляю клиенту\nв мессенджере."}
+      eyebrow="Клиент   /   Входящие"
+      head="Получаю"
+      accent="приглашение"
+      body={"Открываю свой визит\nпо ссылке из сообщения."}
     />
-    <Window
-      n={6}
-      box={[414, 249, 452, 462]}
-      cx={1417}
-      cy={540}
-      scale={1.76}
-      pointer={[
-        [0, 813, 507],
-        [1.1, 784, 482],
-        [2.72, 768, 659],
-        [3.6, 770, 663],
-      ]}
-      clicks={[3.2]}
-    />
+    <Phone n={22} tap={3.8} y={329} />
   </AbsoluteFill>
 );
-
 const Sides: React.FC<{ call?: boolean }> = ({ call = false }) => {
   const t = useTime(),
     confirmed = t >= 3.65;
@@ -712,21 +741,21 @@ const Delay = () => {
         eyebrow="Мастер   /   Задержка"
         head="Опаздываю"
         accent="на 15 минут"
-        body={"Предлагаю начать в 10:45.\nКлиент увидит новое время\nпо той же ссылке."}
+        body={"Отправляю предложение\nначать в 10:45. Теперь жду\nрешения клиента."}
       />
       <Window
         n={11}
-        box={[414, 173, 452, 614]}
+        box={[414, 152, 452, 656]}
         cx={1405}
         cy={537}
-        scale={1.48 + 0.034 * ramp(t, 0, 5)}
+        scale={1.395 + 0.034 * ramp(t, 0, 5)}
         pointer={[
           [0, 758, 389],
-          [1.25, 585, 480],
-          [1.75, 585, 480],
+          [1.25, 585, 458],
+          [1.75, 585, 458],
           [2.75, 726, 576],
           [3.38, 730, 573],
-          [4.57, 678, 737],
+          [4.57, 678, 758],
         ]}
         clicks={[1.52, 5]}
       />
@@ -738,31 +767,14 @@ const Offer = () => (
     <Canvas mint />
     <Copy
       eyebrow="Клиент   /   Перенос"
-      head="В 10:45"
-      accent="не получится"
-      body={"Ремонт займёт полтора часа.\nВ 12:00 мне уже нужно уйти\nна работу."}
+      head="10:45 не подходит"
+      accent="Прошу позвонить"
+      size={72}
+      body={"Нажимаю одну кнопку. Мастер\nувидит просьбу в заявке."}
     />
-    <Phone n={14} tap={4.75} y={603} />
+    <Phone n={14} tap={6.77} y={644} />
   </AbsoluteFill>
 );
-const Feedback = () => {
-  const t = useTime();
-  const n = [21, 30, 31, 32, 33, 22, 34, 35, 36, 23][
-    Math.min(9, Math.max(0, Math.floor((t - 0.72) / 0.37) + 1))
-  ];
-  return (
-    <AbsoluteFill>
-      <Canvas mint />
-      <Copy
-        eyebrow="Клиент   /   Обратная связь"
-        head="Прошу мастера"
-        accent="перезвонить"
-        body={"Объясняю, почему мне\nне подходит 10:45, и пишу,\nкогда буду дома."}
-      />
-      <Phone n={n} tap={6.77} y={611} animate={false} />
-    </AbsoluteFill>
-  );
-};
 const Callback = () => {
   const t = useTime(),
     u = ramp(t, 0, 1.42);
@@ -775,7 +787,7 @@ const Callback = () => {
       tag="МАСТЕР"
       line={
         t < 3.43
-          ? "Вижу комментарий и копирую номер из заявки."
+          ? "Клиент просит перезвонить. Копирую номер из заявки."
           : "Звоню клиенту. Договариваемся на 16:30."
       }
       highlight={t < 3.43 ? [470, 436, 194, 38] : [196, 616, 126, 46]}
@@ -806,17 +818,17 @@ const Again = () => {
       />
       <Window
         n={t < 1.45 ? 29 : 27}
-        box={t < 1.45 ? [414, 210, 452, 540] : [414, 167, 452, 625]}
+        box={t < 1.45 ? [414, 220, 452, 520] : [414, 177, 452, 606]}
         cx={1405}
         cy={536}
         scale={1.48}
         pointer={[
           [0, 770, 433],
-          [0.97, 520, 539],
-          [1.43, 521, 539],
-          [1.59, 552, 496],
-          [3.2, 732, 559],
-          [5.1, 658, 743],
+          [0.97, 520, 472],
+          [1.43, 521, 472],
+          [1.59, 552, 427],
+          [3.2, 732, 528],
+          [5.1, 658, 730],
         ]}
         clicks={[1.08, 5.5]}
       />
@@ -931,23 +943,23 @@ const Demo = () => {
         <Sequence name="Четыре выезда" from={23 * fps} durationInFrames={4 * fps}>
           <Added />
         </Sequence>
-        <Sequence name="Личная ссылка" from={27 * fps} durationInFrames={4 * fps}>
-          <Link />
+        <Sequence name="Отправить клиенту" from={27 * fps} durationInFrames={5.5 * fps}>
+          <Send />
         </Sequence>
-        <Sequence name="Клиент и мастер" from={31 * fps} durationInFrames={6.5 * fps}>
+        <Sequence name="Входящие клиента" from={32.5 * fps} durationInFrames={4 * fps}>
+          <Inbox />
+        </Sequence>
+        <Sequence name="Клиент и мастер" from={36.5 * fps} durationInFrames={6 * fps}>
           <Sides />
         </Sequence>
-        <Sequence name="Задержка" from={37.5 * fps} durationInFrames={4 * fps}>
+        <Sequence name="Задержка" from={42.5 * fps} durationInFrames={4 * fps}>
           <Master />
         </Sequence>
-        <Sequence name="Предложение" from={41.5 * fps} durationInFrames={5 * fps}>
+        <Sequence name="Предложение" from={46.5 * fps} durationInFrames={5 * fps}>
           <Delay />
         </Sequence>
-        <Sequence name="Время не подходит" from={46.5 * fps} durationInFrames={5 * fps}>
+        <Sequence name="Не подходит время" from={51.5 * fps} durationInFrames={7 * fps}>
           <Offer />
-        </Sequence>
-        <Sequence name="Комментарий клиента" from={51.5 * fps} durationInFrames={7 * fps}>
-          <Feedback />
         </Sequence>
         <Sequence name="Просьба о звонке" from={58.5 * fps} durationInFrames={4 * fps}>
           <Sides call />

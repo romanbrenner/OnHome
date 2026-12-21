@@ -12,9 +12,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from delivery import SmsGateway, notice
+
 ROOT = Path(__file__).resolve().parent
 TOKEN = re.compile('[a-f0-9]{32}')
 VISIT = re.compile(r'/visit/(\d{4}-\d\d-\d\d)/([a-f0-9]{32})')
+SEND = re.compile(r'/api/send/(\d{4}-\d\d-\d\d)/([a-f0-9]{32})')
 CONFLICT = 'Расписание изменилось. Проверьте обновлённые данные.'
 LOCK = threading.Lock()
 
@@ -67,6 +70,9 @@ def master_update(doc, data):
         if pending_call and j['stage']!=0 and before['stage']==0:
             raise ValueError('Сначала согласуйте время с клиентом.')
         j['reply']=prior if pending_call or not j['proposal'] else None
+    if 'messages' in doc:
+        doc['messages']={j['id']:doc['messages'][j['id']] for j in jobs
+                         if j['id'] in doc['messages'] and j.get('phone')==old[j['id']].get('phone')}
     doc['jobs']=jobs
 
 
@@ -84,15 +90,11 @@ def answer(j, data):
     if action=='accept':
         j.update(start=proposal['time'],presence='yes')
     else:
-        comment=data.get('comment','')
-        if not isinstance(comment,str) or len(comment.encode('utf-16-le'))>600:
-            raise ValueError('Комментарий должен быть не длиннее 300 символов.')
         if not j.get('phone'):
             contact=data.get('contact','')
             if not valid_phone(contact):
                 raise ValueError('Укажите телефон для звонка.')
             j['phone']=contact
-        reply['comment']=comment.strip()
         j['presence']=None
     j['reply']=reply
     j['proposal']=None
@@ -105,6 +107,39 @@ def init_db(db):
     CREATE TABLE IF NOT EXISTS visits (
         id TEXT PRIMARY KEY, owner TEXT, date TEXT);
     ''')
+
+
+def load_day(db,owner,date):
+    row=db.execute('SELECT content FROM days WHERE owner=? AND date=?',(owner,date)).fetchone()
+    doc=json.loads(row[0]) if row else {'jobs':[],'version':0}
+    for j in doc['jobs']:
+        if j.get('reply'):
+            j['reply'].pop('comment',None)
+    return doc
+
+
+def send_message(db,owner,date,token,data,gateway):
+    # Snapshot the saved job under the DB lock. Only the provider call can block on the network.
+    with LOCK, db:
+        doc=load_day(db,owner,date)
+        job=next((j for j in doc['jobs'] if j['id']==token),None)
+        if not job:
+            raise LookupError
+        if data.get('version')!=doc['version']:
+            raise ValueError(CONFLICT)
+        number=job.get('phone')
+        if not valid_phone(number):
+            raise ValueError('Добавьте телефон клиента.')
+        live=gateway is not None and not number.startswith('+7000')
+        if data.get('mode')!=('sms' if live else 'demo'):
+            raise ValueError('Способ отправки изменился. Обновите страницу.')
+        text=notice(date,job)
+        if not live:
+            doc.setdefault('messages',{})[token]=text
+            db.execute('UPDATE days SET content=? WHERE owner=? AND date=?',(json.dumps(doc),owner,date))
+            return {'mode':'demo'}
+    gateway.send(data.get('secret'),number,text+'\n'+gateway.origin+'/visit/'+date+'/'+token)
+    return {'mode':'sms'}
 
 
 def process(db, owner, path, data):
@@ -120,8 +155,7 @@ def process(db, owner, path, data):
         datetime.date.fromisoformat(date)
     else:
         raise LookupError
-    row=db.execute('SELECT content FROM days WHERE owner=? AND date=?',(owner,date)).fetchone()
-    doc=json.loads(row[0]) if row else {'jobs':[],'version':0}
+    doc=load_day(db,owner,date)
     if guest:
         result=next((j for j in doc['jobs'] if j['id']==token),None)
         if result is None:
@@ -131,6 +165,8 @@ def process(db, owner, path, data):
         # A visit link never exposes the master's saved contact number.
         result={**result,'hasPhone':bool(result.get('phone'))}
         result.pop('phone',None)
+        if token in doc.get('messages',{}):
+            result['message']=doc['messages'][token]
     else:
         result=doc
         if data is not None:
@@ -172,9 +208,12 @@ class Handler(BaseHTTPRequestHandler):
         cookies=SimpleCookie(self.headers.get('Cookie',''))
         token=cookies.get('oh_master')
         owner=token.value if token and TOKEN.fullmatch(token.value) else None
+        local=self.client_address[0]=='127.0.0.1' and self.headers.get('Host','').split(':')[0] in ('localhost','127.0.0.1')
+        gateway=getattr(self.server,'gateway',None) if local else None
         if not post and path=='/api/config':
-            return self.output(200,{'routingKey':os.getenv('ONHOME_MAPS_KEY','')},owner or secrets.token_hex(16))
-        if path.startswith('/api/day/') and not owner:
+            return self.output(200,{'routingKey':os.getenv('ONHOME_MAPS_KEY',''),'smsEnabled':bool(gateway),
+                                    'publicOrigin':gateway.origin if gateway else ''},owner or secrets.token_hex(16))
+        if path.startswith(('/api/day/','/api/send/')) and not owner:
             return self.output(403,{'error':'Откройте кабинет в браузере с включёнными cookie.'})
         data=None
         try:
@@ -185,6 +224,9 @@ class Handler(BaseHTTPRequestHandler):
                 data=json.loads(self.rfile.read(size))
                 if not isinstance(data,dict):
                     raise ValueError('Ожидается объект.')
+                send=SEND.fullmatch(path)
+                if send:
+                    return self.output(200,send_message(self.server.db,owner,*send.groups(),data,gateway))
             with LOCK, self.server.db as db:
                 result=process(db,owner,path[4:],data)
             self.output(200,result)
@@ -205,8 +247,16 @@ def main():
     parser.add_argument('--host',default='127.0.0.1')
     parser.add_argument('--port',type=int,default=8790)
     parser.add_argument('--memory',action='store_true')
+    parser.add_argument('--sms',action='store_true',help='Enable SMS.ru for the local master')
     args=parser.parse_args()
+    if args.sms and args.host!='127.0.0.1':
+        parser.error('Для SMS оставьте кабинет мастера на 127.0.0.1.')
+    try:
+        gateway=SmsGateway() if args.sms else None
+    except ValueError as exc:
+        parser.error(str(exc))
     with ThreadingHTTPServer((args.host,args.port),Handler) as server:
+        server.gateway=gateway
         server.db=sqlite3.connect(':memory:' if args.memory else ROOT/'OnHome.sqlite3',check_same_thread=False)
         init_db(server.db)
         print(f'OnHome   http://{args.host}:{args.port}/    Ctrl+C to stop',flush=True)

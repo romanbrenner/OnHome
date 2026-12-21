@@ -11,7 +11,7 @@ export const RemotionRoot: React.FC = () => {
         width={1280}
         height={1060}
         fps={1}
-        durationInFrames={37}
+        durationInFrames={30}
         component={Screen}
       />
     </>

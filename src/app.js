@@ -46,8 +46,8 @@ function contactRow(j,id) {
     ${ib('copy-phone','copy','Скопировать номер',id)}
   </span>`;
 }
-function phoneField(phone='',required=false) {
-  return `<label>${required?'Телефон для звонка':'Телефон клиента <span class="optional">· необязательно</span>'}
+function phoneField(phone='',required=false,title='Телефон для звонка') {
+  return `<label>${required?title:'Телефон клиента <span class="optional">· необязательно</span>'}
     <input type="tel" maxlength="24" autocomplete="off" name="phone" ${required?'required':''} placeholder="+7 (___) ___-__-__" value="${esc(phone?prettyPhone(phone):'')}"></label>`;
 }
 function readPhone(input) {
@@ -70,11 +70,11 @@ async function saveContact() {
 }
 function visitCard(j,i,legToNext) {
   const active=selected===j.id,id=`data-id="${j.id}"`;
-  const link=button('share',icon('link',17)+'Ссылка клиенту','bare link',id+' title="Ссылка клиенту"');
+  const link=button('share',icon('send',17)+'Сообщение','bare link',id+' title="Сообщение клиенту" aria-label="Сообщение клиенту"');
   const stage=j.stage===1?pill(['purple','nav','В пути']):j.stage===2?pill(['green','check','Завершён']):'';
   const waiting=needsCall(j),contact=phoneNumber(j.phone);
-  const feedback=waiting?`<div class="callback-note"><b>${j.proposal?'Ждём подтверждения нового времени':'Время уточняется'}</b>
-    <p>${j.reply.comment?esc(j.reply.comment):'Клиент просит обсудить время по телефону.'}</p></div>`:'';
+  const callback=waiting?`<div class="callback-note"><b>${j.proposal?'Ждём подтверждения нового времени':'Время уточняется'}</b>
+    <p>${j.proposal?'Клиент видит предложение на странице визита.':'Позвоните клиенту, чтобы выбрать другое время.'}</p></div>`:'';
   const actions=active?`<div class="card-actions">
     ${waiting?(contact?`<a class="dark small" data-act="tel" href="tel:${contact}">${icon('phone',16)}Позвонить</a>`:'')
       +button('propose',j.proposal?'Изменить время':'Предложить время','light small',id):
@@ -87,7 +87,7 @@ function visitCard(j,i,legToNext) {
     <article class="card" data-act="select" ${id}>
       <div class="job-title">${button('select',esc(j.title),'name',id+' aria-expanded="'+active+'"')}${ib('more','dots','Действия с выездом',id)}</div>
       <div class="contact-line"><div class="address">${icon('pin',17)}${esc(j.address)}</div>${contactRow(j,id)}</div>
-      <div class="tags">${stage}${!waiting&&!j.proposal?pill(status(j)):''}${replyTag(j)}${!active?link:''}</div>${feedback}${actions}
+      <div class="tags">${stage}${!waiting&&!j.proposal?pill(status(j)):''}${replyTag(j)}${!active?link:''}</div>${callback}${actions}
     </article>
     ${legToNext?travelLine(legToNext):''}
   </div>`;
@@ -171,9 +171,9 @@ function demoDialog(){
 function help() {
   show('Как показать OnHome',`<div class="guide">
     <p><b>1. Проверьте новый выезд</b>Нажмите «Новый выезд» и выберите «Подставить пример». Сравните авто и транспорт. Сохраните запись для авто.</p>
-    <p><b>2. Спросите клиента</b>Откройте ссылку клиента для ремонта стиральной машины и нажмите «Буду на месте». Вернитесь к расписанию.</p>
-    <p><b>3. Запросите звонок</b>У первого выезда выберите «Задерживаюсь» и предложите 15 минут. На странице клиента нажмите «Не подходит», напишите, когда удобно, и попросите перезвонить.</p>
-    <p><b>4. Согласуйте время</b>Вернитесь в кабинет, скопируйте номер рядом с адресом. После разговора предложите 16:30 и подтвердите новое время на прежней странице клиента.</p>
+    <p><b>2. Отправьте приглашение</b>В заявке на 10:30 выберите «Сообщение» → «Отправить клиенту». В деморежиме перейдите во «Входящие клиента», откройте визит и нажмите «Буду на месте».</p>
+    <p><b>3. Запросите звонок</b>У первого выезда выберите «Задерживаюсь» и отправьте предложение на 10:45. На странице клиента нажмите «Попросить мастера перезвонить».</p>
+    <p><b>4. Согласуйте время</b>В кабинете мастера появится просьба позвонить. После разговора предложите 16:30 и подтвердите новое время на прежней странице клиента.</p>
     <p class="hint">Вернуть исходное расписание можно через «Демо-режим». Для примера используйте вымышленные данные.</p>
     </div>${button('close','Понятно','primary full')}`);
 }
@@ -259,7 +259,7 @@ function actionsMenu(j) {
   const next=ordered(state.jobs).findIndex(v=>v.id===j.id)<state.jobs.length-1;
   show(hm(j.start)+' · '+esc(j.title),`<p class="address">${icon('pin',17)}${esc(j.address)}</p>
     <div class="option-list menu">
-      ${opt('share','link','Ссылка клиенту')}
+      ${opt('share','send','Сообщение клиенту')}
       ${opt('contact','phone',j.phone?'Изменить телефон':'Добавить телефон')}
       ${j.stage!==2&&next?opt('delay','delay','Задерживаюсь на этом выезде'):''}
       ${j.stage===0?opt('propose','clock',j.proposal?'Изменить предложение':'Предложить новое время'):''}
@@ -278,18 +278,17 @@ function proposalForm(from,direct=false) {
   show(direct?'Предложить перенос':'Задерживаюсь',`
     <div class="target"><span>${direct?'Выезд':'Следующий выезд'} · ${hm(to.start)}</span><b>${esc(to.title)}</b>${esc(to.address)}</div>
     <form id="delay-form">
-      ${direct?`${needsCall(to)&&to.reply.comment?`<div class="callback-note"><b>Комментарий клиента</b><p>${esc(to.reply.comment)}</p></div>`:''}<label>Предложить время<input type="time" required id="new-time" value="${to.proposal?hm(to.proposal.time):needsCall(to)?'':hm(to.start)}"></label>`:`<label>На сколько минут задержитесь?<input id="delay" type="number" inputmode="numeric" value="15" min="1" max="1439" required></label>
+      ${direct?`<label>Предложить время<input type="time" required id="new-time" value="${to.proposal?hm(to.proposal.time):needsCall(to)?'':hm(to.start)}"></label>`:`<label>На сколько минут задержитесь?<input id="delay" type="number" inputmode="numeric" value="15" min="1" max="1439" required></label>
         <div class="presets">${[10,15,20,30,60].map(n=>button('preset','+'+n,'light small',`data-value="${n}"`)).join('')}</div>`}
       <div id="preview"></div>
-      <p class="hint">После вашего предложения клиент увидит новое время по ссылке. В расписании оно изменится только с его согласия.</p>
-      <button class="primary full" type="submit">Предложить перенос</button>
+      ${recipient(to)}
+      <p class="hint">Время в расписании изменится после согласия клиента.</p>
+      ${sendButton()}
     </form>`,'delay');
   previewDelay();
 }
 function messageFor(j,t) {
-  if(needsCall(j))return `Здравствуйте! Предлагаю встретиться ${dateText(date)} в ${hm(t)}. Подтвердите, пожалуйста, по ссылке.`;
-  const intro=t>j.start?'Немного задерживаюсь. ':'';
-  return `Здравствуйте! ${intro}Можно перенести мой визит ${dateText(date)} с ${hm(j.start)} на ${hm(t)}? Подтвердите, пожалуйста, по ссылке.`;
+  return noticeText(date,{...j,proposal:{time:t}});
 }
 function previewDelay(){
   const {to,direct}=draft;
@@ -300,24 +299,71 @@ function previewDelay(){
   el('#preview').innerHTML=valid?`<div class="preview"><b>${hm(to.start)} ${icon('arrow',17)} ${hm(t)}</b><p>${messageFor(to,t)}</p></div>${check.fits===false?'<p class="negative">Возможна накладка. Проверьте соседние выезды.</p>':''}`:'<p class="hint">Выберите другое время в пределах этого дня.</p>';
   el('#delay-form [type=submit]').disabled=!valid;
 }
+function recipient(j) {
+  const live=useSms(j);
+  return `<div class="recipient">${j.phone?`<b>${icon('phone',16)} ${esc(prettyPhone(j.phone))}</b>`:phoneField('',true,'Телефон клиента')}
+    <div class="hint">${live?'SMS на номер клиента · по тарифу оператора':!j.phone&&smsEnabled?'После сохранения номера проверьте способ отправки.':'Демо · Сообщение появится во входящих клиента в OnHome. SMS не отправляется.'}</div>
+    ${live&&!operatorKey?'<label>Код мастера<input type="password" name="operator" required autocomplete="off"></label>':''}</div>`;
+}
+const sendButton=()=>`<button type="submit" class="primary full">${icon('send',19)}Отправить клиенту</button>`;
+function share(j) {
+  formVersion=state.version;
+  draft=j;
+  const url=sendUrl(date,j),msg=noticeText(date,j);
+  show('Сообщение клиенту',`<p>${esc(j.title)} · ${hm(j.start)}</p>
+    <form id="send-form">
+      ${recipient(j)}
+      <div class="preview" id="message">${esc(msg)}</div>
+      <p class="hint">Ссылка на визит добавится автоматически.</p>
+      ${sendButton()}
+      <details class="manual"><summary>Скопировать ссылку вручную</summary>
+      <div class="url-line"><input readonly aria-label="Ссылка на визит" value="${esc(url)}">${ib('copy-url','copy','Скопировать ссылку')}</div>
+      ${button('copy-all',icon('copy',17)+'Скопировать текст со ссылкой','light full')}</details>
+    </form>`,'share');
+}
 async function submitDelay() {
   const {to,time}=draft;
   if(time==null)return;
-  const updated={...to,proposal:{id:uid(),time},reply:needsCall(to)?to.reply:null};
-  await save(state.jobs.map(j=>j.id===to.id?updated:j),to.id,null,formVersion);
-  share(updated);
+  return sendVisit(to,el('#delay-form'),time);
 }
-function share(j) {
-  const url=clientUrl(date,j.id);
-  const msg=j.proposal?messageFor(j,j.proposal.time):needsCall(j)?'Получил вашу просьбу о звонке. Новое время можно будет подтвердить по этой же ссылке.':`Здравствуйте! Подтвердите, пожалуйста, что будете на месте ${dateText(date)} в ${hm(j.start)}.`;
-  show(j.proposal?'Предложение готово':'Ссылка клиенту',`<p>${esc(j.address)} · ${hm(j.start)}</p>
-    <div class="preview" id="message">${msg}</div>
-    <div class="url-line"><input readonly aria-label="Ссылка на визит" value="${esc(url)}">${ib('copy-url','copy','Скопировать ссылку')}</div>
-    <p class="hint">${online?location.hostname==='localhost'||location.hostname==='127.0.0.1'?'Локальный показ на этом компьютере. Откройте ссылку в соседней вкладке.':'Ссылка открывает один визит. Передайте её клиенту вручную.':'В автономном режиме ссылка работает в этом же браузере. Для показа откройте её в новой вкладке.'}</p>
-    <div class="option-list">
-      <a class="primary" href="${esc(url)}" target="_blank" rel="noopener">Открыть как клиент ${icon('open',18)}</a>
-      ${button('copy-all',icon('copy',17)+'Скопировать текст со ссылкой','light')}
-    </div>`,'share');
+async function sendVisit(j,form,time=null) {
+  const phone=form.elements.phone?readPhone(form.elements.phone):j.phone;
+  if(!form.reportValidity())return;
+  if(formVersion!==state.version)throw Error(conflict);
+  const updated={...j,phone};
+  if(time!=null) {
+    updated.proposal={id:uid(),time};
+    updated.reply=needsCall(j)?j.reply:null;
+  }
+  const secret=useSms(j)?form.elements.operator?.value||operatorKey:'';
+  const btn=form.querySelector('[type=submit]');
+  btn.disabled=true;
+  btn.textContent='Отправляем…';
+  try {
+    if(time!=null||j.phone!==phone) {
+      await save(state.jobs.map(v=>v.id===j.id?updated:v),j.id,null,formVersion);
+      if(useSms(updated)&&!useSms(j)){share(updated);return}
+    }
+    const result=await deliver(date,updated,state.version,secret);
+    const live=result.mode==='sms';
+    if(live)operatorKey=secret;
+    show(live?'SMS принято к отправке':'Сообщение отправлено',`
+      <div class="answer-note green">${icon('check')}${esc(prettyPhone(phone))}</div>
+      <p>${live?'Сервис принял SMS со ссылкой на визит. Доставка ещё не подтверждена.':'Демо · Сообщение со ссылкой появилось во входящих клиента в OnHome. Настоящее SMS не отправлялось.'}</p>
+      <div class="option-list">${button('close','Готово','primary')}
+        ${live?'':`<a class="light" href="${esc(inboxUrl(date,j.id))}" target="_blank" rel="noopener">Входящие клиента ${icon('open',17)}</a>`}
+      </div>`,'share');
+  } catch(err) {
+    operatorKey='';
+    if(err.message!==conflict&&getJob(j.id)){
+      share(getJob(j.id));
+      const warning=document.createElement('p');
+      warning.className='negative';
+      warning.textContent=(time!=null&&getJob(j.id).proposal?.id===updated.proposal.id?'Новое время видно на странице визита. ':'')+err.message;
+      el('#send-form').prepend(warning);
+    }
+    throw err;
+  }
 }
 async function copyText(value,notice='Скопировано') {
   try {await navigator.clipboard.writeText(value)}
@@ -333,27 +379,21 @@ function confirmChoice(title,text,act,label,id='') {
   formVersion=state.version;
   show(title,`<p>${text}</p><div class="buttons">${button('close','Отмена','light')}${button(act,label,'primary',`data-id="${id}"`)}</div>`);
 }
-function guestActions(j,feedback) {
+function guestActions(j) {
   if(j.stage===2)return '<h2>Визит завершён</h2>';
   if(j.proposal){
     const time=hm(j.proposal.time);
-    if(feedback)return `<form id="feedback-form">
-      <h2>Не подходит ${time}?</h2>
-      <label>Когда вам удобно? <span class="optional">· по желанию</span>
-        <textarea name="comment" rows="3" maxlength="300" placeholder="Например, в 12:00 ухожу. Можно после 16:00?"></textarea>
-      </label>
-      ${j.hasPhone?'':phoneField('',true)}
-      <p class="hint">Мастер увидит просьбу перезвонить. Время визита нужно согласовать заново.</p>
-      <button class="primary full" type="submit">${icon('phone',18)}Попросить перезвонить</button>
-      ${button('back-offer','Вернуться к предложению','light full')}</form>`;
     return `<div class="preview"><b>${needsCall(j)?'Мастер предлагает другое время':'Мастер предлагает перенос'}</b>
       <strong>${needsCall(j)?'':hm(j.start)+' '+icon('arrow',21)+' '}${time}</strong>
       <p>${needsCall(j)?'Подтвердите время, если оно вам подходит.':j.proposal.time>j.start?'Мастер задерживается. Получится встретиться позже?':'Получится встретиться раньше?'}</p></div>
       ${button('accept','Подтвердить '+time,'primary full')}
-      ${button('feedback',icon('phone',18)+'Не подходит','light full')}`;
+      <form id="callback-form">
+        <p>Нет возможности перенести визит?</p>
+        ${j.hasPhone?'':phoneField('',true)}
+        <button class="light full" type="submit">${icon('phone',18)}Попросить мастера перезвонить</button>
+      </form>`;
   }
   if(needsCall(j))return `<div class="answer-note green">${icon('check')}Мастер видит просьбу перезвонить</div>
-    ${j.reply.comment?`<div class="callback-note"><b>Ваш комментарий</b><p>${esc(j.reply.comment)}</p></div>`:''}
     <p class="hint">Дождитесь звонка. Новое время появится на этой странице, когда мастер его предложит.</p>`;
   return `${j.reply?.accepted?`<div class="answer-note">Вы согласовали перенос с ${hm(j.reply.old)} на ${hm(j.start)}.</div>`:''}
     ${j.stage===1?'<p>Мастер уже в пути.</p>':''}
@@ -365,10 +405,20 @@ async function requestCallback(form) {
   const phone=form.elements.phone;
   const contact=phone?readPhone(phone):'';
   if(!form.reportValidity())return;
-  client=await respond(date,client.id,'decline',client.proposal.id,form.elements.comment.value,contact);
+  client=await respond(date,client.id,'decline',client.proposal.id,contact);
   renderClient();
 }
-function renderClient(error='',feedback=false) {
+function renderInbox(j) {
+  document.title='OnHome · Входящие';
+  app.innerHTML=`<main class="guest inbox"><div>${brand}</div><section>
+    <div class="guest-date">Демо · Сообщения клиента</div>
+    <h1>Входящие</h1>
+    ${j.message?`<div class="bubble"><b>${icon('send',17)} Сообщение от мастера</b><p>${esc(j.message)}</p>
+      <a class="primary full" href="${esc(clientUrl(date,j.id))}">Открыть визит ${icon('arrow',18)}</a></div>`:'<p>Пока нет сообщений.</p>'}
+    </section><div class="hint">OnHome · Демонстрация отправки</div></main>`;
+}
+function renderClient(error='') {
+  if(!error&&inInbox())return renderInbox(client);
   document.title='OnHome · Ваш визит';
   const j=client;
   app.innerHTML=`<main class="guest"><div>${brand}</div><section>
@@ -379,7 +429,7 @@ function renderClient(error='',feedback=false) {
     ${j.proposal||needsCall(j)?`<strong class="to-confirm">Время уточняется</strong>`:`<strong class="big-time">${hm(j.start)} – ${hm(end(j))}</strong>`}
     <div class="guest-info">${icon('work')}${esc(j.title)}</div>
     <div class="guest-info">${icon('pin')}Новосибирск, ${esc(j.address)}</div>
-    <div class="guest-answer">${guestActions(j,feedback)}</div>`}
+    <div class="guest-answer">${guestActions(j)}</div>`}
     </section><div class="hint">OnHome · Страница одного визита</div>
   </main>`;
 }
@@ -424,8 +474,6 @@ async function dispatch(target) {
   const j=getJob(id);
   if(visitPath()){
     if(!client)return;
-    if(act==='feedback'){renderClient('',true);el('#feedback-form textarea')?.focus();return}
-    if(act==='back-offer'){renderClient();return}
     client=await respond(date,client.id,act,client.proposal?.id);
     renderClient();return;
   }
@@ -510,8 +558,8 @@ modal.addEventListener('input',e=>{
   if(e.target.form?.id==='delay-form')previewDelay();
 });
 document.addEventListener('input',e=>{if(e.target.name==='phone')e.target.setCustomValidity('')});
-modal.addEventListener('submit',e=>{e.preventDefault();run(e.target.id==='job-form'?checkForm:e.target.id==='contact-form'?saveContact:submitDelay)});
-app.addEventListener('submit',e=>{if(e.target.id==='feedback-form'){e.preventDefault();run(()=>requestCallback(e.target))}});
+modal.addEventListener('submit',e=>{e.preventDefault();run(e.target.id==='job-form'?checkForm:e.target.id==='contact-form'?saveContact:e.target.id==='send-form'?()=>sendVisit(draft,e.target):submitDelay)});
+app.addEventListener('submit',e=>{if(e.target.id==='callback-form'){e.preventDefault();run(()=>requestCallback(e.target))}});
 modal.addEventListener('cancel',()=>{dialogState='';draft=null});
 window.addEventListener('storage',refresh);
 window.addEventListener('focus',refresh);
@@ -525,7 +573,12 @@ async function start(){
     }else if(location.hash.startsWith('#visit')||location.pathname.startsWith('/visit/')){
       renderClient('Проверьте ссылку на визит.');return;
     }else{
-      if(online)routingKey=(await request('config')).routingKey;
+      if(online){
+        const config=await request('config');
+        routingKey=config.routingKey;
+        smsEnabled=config.smsEnabled;
+        publicOrigin=config.publicOrigin;
+      }
       await setDate(date);
     }
     setInterval(refresh,online?1800:3500);

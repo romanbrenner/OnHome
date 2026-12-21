@@ -49,8 +49,8 @@ test('Ответ о присутствии и отклонение не двиг
 test('Звонок вместо возврата на прежнее время. Повторное согласование',()=>{
   const {needsCall,guestView}=require('../src/core');
   const j={...day[1],presence:'yes',proposal:{id:'first',time:645}};
-  const wait=clientResponse(j,'decline','first','  Могу после 16:00  ','+79991112233');
-  assert.equal(wait.reply.comment,'Могу после 16:00');
+  const wait=clientResponse(j,'decline','first','+79991112233');
+  assert.ok(!('comment' in wait.reply));
   assert.equal(wait.phone,j.phone);
   assert.equal(wait.presence,null);
   assert.equal(wait.proposal,null);
@@ -65,7 +65,6 @@ test('Звонок вместо возврата на прежнее время.
 });
 test('Если нет номера, клиент указывает его сам',()=>{
   const j={...extra,proposal:{id:'a',time:645}};
-  for(const number of ['','helloworld','123'])assert.throws(()=>clientResponse(j,'decline','a','',number));
-  assert.throws(()=>clientResponse(j,'decline','a','а'.repeat(301),'89991234567'));
-  assert.equal(clientResponse(j,'decline','a','','8 (999) 123-45-67').phone,'+79991234567');
+  for(const number of ['','helloworld','123'])assert.throws(()=>clientResponse(j,'decline','a',number));
+  assert.equal(clientResponse(j,'decline','a','8 (999) 123-45-67').phone,'+79991234567');
 });

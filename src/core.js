@@ -99,7 +99,7 @@ function checkVisit(jobs,job,route) {
   const latest=(after?after.start-(outgoing.travel??0):1440)-job.work;
   return {fits,legs,overlap,earliest,latest,unknown};
 }
-function clientResponse(job,action,proposalId,comment='',contact='') {
+function clientResponse(job,action,proposalId,contact='') {
   const j={...job};
   if(action==='yes'||action==='no') {
     if(j.proposal||needsCall(j)||j.stage===2)throw Error('Статус визита изменился. Обновите страницу.');
@@ -110,10 +110,8 @@ function clientResponse(job,action,proposalId,comment='',contact='') {
     j.reply={...j.proposal,accepted:action==='accept',old:j.start};
     if(j.reply.accepted) { j.start=j.proposal.time; j.presence='yes'; }
     else {
-      if(typeof comment!=='string'||comment.length>300)throw Error('Комментарий должен быть не длиннее 300 символов.');
       if(!j.phone)j.phone=phoneNumber(contact);
       if(!j.phone)throw Error('Укажите телефон для звонка.');
-      j.reply.comment=comment.trim();
       j.presence=null;
     }
     j.proposal=null;

@@ -2,11 +2,24 @@ const online=location.protocol!=='file:';
 const today=()=>stamp(new Date());
 // Chrome can share file: storage between documents. Keep each portable copy separate.
 const key=d=>'onhome:day:2:'+location.pathname+':'+d;
-const clientUrl=(date,id)=>location.href.split('#')[0].replace(/\/$/,'')+(online?'/':'#')+'visit/'+date+'/'+id;
-const visitPath=()=> (online?location.pathname:location.hash).match(/^[#/]+visit\/(\d{4}-\d{2}-\d{2})\/([a-f0-9]{32})$/);
+const clientUrl=(date,id)=>(online?location.origin+'/':location.href.split('#')[0]+'#')+'visit/'+date+'/'+id;
+const visitPath=()=> (online?location.pathname:location.hash).match(/^[#/]+visit\/(\d{4}-\d{2}-\d{2})\/([a-f0-9]{32})(?:\/message)?$/);
+const inboxUrl=(date,id)=>clientUrl(date,id)+(online?'#message':'/message');
+const inInbox=()=>online?location.hash==='#message':location.hash.endsWith('/message');
+let smsEnabled=false,publicOrigin='',operatorKey='';
+const useSms=job=>smsEnabled&&!!job.phone&&!job.phone.startsWith('+7000');
+const sendUrl=(d,j)=>useSms(j)?publicOrigin+'/visit/'+d+'/'+j.id:clientUrl(d,j.id);
+function noticeText(d,j) {
+  const day=d.slice(8)+'.'+d.slice(5,7);
+  if(j.proposal)return `OnHome. Мастер предлагает перенести визит ${day} на ${hm(j.proposal.time)}. Подтвердите время или попросите перезвонить.`;
+  if(needsCall(j))return 'OnHome. Мастер получил вашу просьбу перезвонить. Время визита уточняется.';
+  return `OnHome. Подтвердите, пожалуйста, что будете на месте ${day} в ${hm(j.start)}.`;
+}
 const emptyDay=()=>({version:0,jobs:[]});
 function localDay(date) {
-  return JSON.parse(localStorage.getItem(key(date))||'null')||emptyDay();
+  const doc=JSON.parse(localStorage.getItem(key(date))||'null')||emptyDay();
+  for(const j of doc.jobs)if(j.reply)delete j.reply.comment;
+  return doc;
 }
 function localWrite(date,doc) {
   localStorage.setItem(key(date),JSON.stringify(doc));
@@ -24,24 +37,36 @@ async function loadDay(date) {
 }
 async function writeDay(date,version,jobs) {
   if(online)return request('day/'+date,{version,jobs});
-  if(localDay(date).version!==version)throw Error(conflict);
-  return localWrite(date,{version:version+1,jobs});
+  const previous=localDay(date);
+  if(previous.version!==version)throw Error(conflict);
+  const messages={};
+  for(const j of jobs)if(previous.messages?.[j.id]&&previous.jobs.some(v=>v.id===j.id&&v.phone===j.phone))messages[j.id]=previous.messages[j.id];
+  return localWrite(date,{version:version+1,jobs,messages});
+}
+async function deliver(date,j,version,secret='') {
+  if(!j.phone)throw Error('Добавьте телефон клиента.');
+  if(online)return request('send/'+date+'/'+j.id,{version,mode:useSms(j)?'sms':'demo',secret});
+  const doc=localDay(date),job=doc.jobs.find(v=>v.id===j.id);
+  if(!job||job.phone!==j.phone||version!==doc.version)throw Error(conflict);
+  doc.messages={...doc.messages,[j.id]:noticeText(date,job)};
+  localWrite(date,doc);
+  return {mode:'demo'};
 }
 async function loadVisit(date,id) {
   if(online)return request('visit/'+date+'/'+id);
-  const job=localDay(date).jobs.find(j=>j.id===id);
+  const doc=localDay(date), job=doc.jobs.find(j=>j.id===id);
   if(!job)throw Error('Ссылка устарела или открыта в другом браузере. Попросите мастера проверить ссылку.');
-  return guestView(job);
+  return {...guestView(job),message:doc.messages?.[id]};
 }
-async function respond(date,id,action,proposalId,comment='',contact='') {
-  if(online)return request('visit/'+date+'/'+id,{action,proposalId,comment,contact});
+async function respond(date,id,action,proposalId,contact='') {
+  if(online)return request('visit/'+date+'/'+id,{action,proposalId,contact});
   const doc=localDay(date), i=doc.jobs.findIndex(j=>j.id===id);
   if(i<0)throw Error('Визит не найден.');
-  const result=clientResponse(doc.jobs[i],action,proposalId,comment,contact);
+  const result=clientResponse(doc.jobs[i],action,proposalId,contact);
   doc.jobs[i]=result;
   doc.version++;
   localWrite(date,doc);
-  return guestView(result);
+  return {...guestView(result),message:doc.messages?.[id]};
 }
 
 // Optional Yandex Maps adapter, enabled only by a configured server.

@@ -40,7 +40,16 @@
   if (cue === 5) return done();
   await step("share", second.id);
   if (cue === 6) return done();
+  await sendVisit(second, el("#send-form"));
+  if (cue === 21) return done();
   closeModal();
+  const inbox = async (time) => {
+    const visit = await loadVisit(date, second.id);
+    if (!visit.message?.includes(time) || visit.phone) throw Error("missing notice");
+    renderInbox(visit);
+    return done();
+  };
+  if (cue === 22) return inbox("10:30");
   const guest = async () => {
     client = await loadVisit(date, second.id);
     renderClient();
@@ -66,19 +75,10 @@
   const p = getJob(second.id).proposal;
   if (p.time !== 645) throw Error("wrong delay");
   client = await loadVisit(date, second.id);
-  renderClient("", true);
-  if (cue === 21) return done();
-  const form = el("#feedback-form");
-  const reason = "В 12:00 ухожу на работу. Можно после 16:00?";
-  if (cue >= 30 && cue <= 36) {
-    form.elements.comment.value = reason.slice(0, [3, 7, 13, 19, 29, 35, 41][cue - 30]);
-    return done();
-  }
-  form.elements.comment.value = "В 12:00 ухожу на работу.";
-  if (cue === 22) return done();
-  form.elements.comment.value = reason;
-  if (cue === 23) return done();
-  await requestCallback(form);
+  if (cue === 23) return inbox("10:45");
+  renderClient();
+  if (el("textarea") || el("#callback-form input")) throw Error("unnecessary callback fields");
+  await requestCallback(el("#callback-form"));
   if (!needsCall(client) || client.start !== 630 || client.phone) throw Error("callback");
   if (cue === 24) return done();
   state = await loadDay(date);
@@ -106,6 +106,7 @@
   if (cue === 27) return done();
   await submitDelay();
   closeModal();
+  if (!(await loadVisit(date, second.id)).message.includes("16:30")) throw Error("repeat notice");
   if (cue === 28) return guest();
   await respond(date, second.id, "accept", getJob(second.id).proposal.id);
   state = await loadDay(date);

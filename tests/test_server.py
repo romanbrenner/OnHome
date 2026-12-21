@@ -3,6 +3,9 @@ import json
 import sqlite3
 import threading
 import unittest
+import os
+from unittest.mock import patch, Mock
+from urllib.parse import parse_qs
 
 import server
 
@@ -15,6 +18,7 @@ def job(idx, start):
 class DemoTest(unittest.TestCase):
     def setUp(self):
         srv=server.ThreadingHTTPServer(('127.0.0.1',0),server.Handler)
+        self.srv=srv
         srv.db=sqlite3.connect(':memory:',check_same_thread=False)
         server.init_db(srv.db)
         self.port=srv.server_port
@@ -24,6 +28,7 @@ class DemoTest(unittest.TestCase):
         threading.Thread(target=srv.serve_forever,daemon=True).start()
         self.day='/api/day/2026-12-20'
         self.visit='/api/visit/2026-12-20/'+'2'*32
+        self.send=self.visit.replace('/visit/','/send/')
         self.master=self.req('/api/config')[1]
         data={'version':0,'jobs':[job(1,540),job(2,630),job(3,840)]}
         self.doc=self.req(self.day,self.master,data)[0]
@@ -74,7 +79,7 @@ class DemoTest(unittest.TestCase):
         result=self.req(self.visit,data={**reply,'contact':'+70005550132'})[0]
         self.assertNotIn('phone',result)
         self.assertTrue(result['hasPhone'])
-        self.assertEqual(result['reply']['comment'],'После 16:00')
+        self.assertNotIn('comment',result['reply'])
         self.assertEqual(result['start'],630)
         self.assertIsNone(result['presence'])
         self.req(self.visit,data={'action':'yes'},status=409)
@@ -96,7 +101,6 @@ class DemoTest(unittest.TestCase):
         self.assertTrue(guest['hasPhone'])
         self.assertNotIn('phone',guest)
         reply={'action':'decline','proposalId':'e'*32,'contact':'+70005550121'}
-        self.req(self.visit,data={**reply,'comment':'а'*301},status=409)
         self.req(self.visit,data=reply)
         doc=self.req(self.day,self.master)[0]
         self.assertEqual(doc['jobs'][1]['phone'],'+70005550132')
@@ -104,6 +108,59 @@ class DemoTest(unittest.TestCase):
         self.req(self.day,self.master,doc,409)
         doc['jobs'][1].update(stage=0,phone='+123')
         self.req(self.day,self.master,doc,409)
+
+    def test_inbox(self):
+        body={'version':1,'mode':'demo'}
+        self.req(self.send,data=body,status=403)
+        self.req(self.send,self.master,body,409)
+        self.doc['jobs'][1]['phone']='+70005550132'
+        self.req(self.day,self.master,self.doc)
+        self.req(self.send,self.master,body,409)
+        body['version']=2
+        other=self.req('/api/config')[1]
+        self.req(self.send,other,body,404)
+        self.assertEqual(self.req(self.send,self.master,body)[0],{'mode':'demo'})
+        visit=self.req(self.visit)[0]
+        self.assertIn('10:30',visit['message'])
+        self.assertNotIn('phone',visit)
+        self.assertNotIn('message',self.req(self.visit.replace('2'*32,'1'*32))[0])
+        doc=self.req(self.day,self.master)[0]
+        doc['jobs'][1]['proposal']={'id':'a'*32,'time':645}
+        self.req(self.day,self.master,doc)
+        self.req(self.send,self.master,{**body,'version':3})
+        self.assertIn('10:45',self.req(self.visit)[0]['message'])
+        doc=self.req(self.day,self.master)[0]
+        doc['jobs'][1]['phone']=''
+        self.req(self.day,self.master,doc)
+        self.assertNotIn('message',self.req(self.visit)[0])
+
+    @patch.dict(os.environ,ONHOME_SMS_API_ID='dummy',ONHOME_MASTER_CODE='local-code-for-test',ONHOME_PUBLIC_URL='https://onhome.example')
+    @patch('delivery.http.client.HTTPSConnection')
+    def test_sms(self,conn):
+        self.srv.gateway=server.SmsGateway()
+        config=self.req('/api/config',self.master)[0]
+        self.assertTrue(config['smsEnabled'])
+        self.assertNotIn('dummy',str(config))
+        self.doc['jobs'][1]['phone']='+79990000001'
+        self.req(self.day,self.master,self.doc)
+        payload={'mode':'sms','version':2,'secret':'local-code-for-test','phone':'+79990000002','text':'ignored'}
+        self.req(self.send,self.master,{**payload,'secret':'wrong'},409)
+        self.req(self.send,self.master,{**payload,'mode':'demo'},409)
+        conn.assert_not_called()
+        conn.return_value.getresponse.return_value=Mock(status=200,read=lambda _: b'{"status":"OK","sms":{"79990000001":{"status":"OK","sms_id":"123"}}}')
+        self.assertEqual(self.req(self.send,self.master,payload)[0],{'mode':'sms'})
+        method,path,body,_=conn.return_value.request.call_args.args
+        self.assertEqual((method,path),('POST','/sms/send'))
+        fields=parse_qs(body)
+        self.assertEqual(fields['to'],['79990000001'])
+        self.assertIn('https://onhome.example/visit/2026-12-20/'+'2'*32,fields['msg'][0])
+        self.assertNotIn('ignored',body)
+        self.req(self.send,self.master,payload,409)
+        self.assertEqual(conn.call_count,1)
+        self.assertNotIn('message',self.req(self.visit)[0])
+        conn.return_value.getresponse.return_value=Mock(status=200,read=lambda _:b'{"status":"OK","sms":{"79990000001":{"status":"ERROR"}}}')
+        self.srv.gateway=server.SmsGateway()
+        self.req(self.send,self.master,payload,409)
 
     def test_bad_edits_and_revocation(self):
         for field,value in [('start',645),('work',0),('work',1.2),('address','  ')]:
